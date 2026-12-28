@@ -1,0 +1,26 @@
+[tools]
+go = "1.25.5"
+node = "24"
+
+[tasks.build]
+description = "Build the static Valley preview"
+run = '''
+set -eu
+d=tools/valley/cloudflare
+rm -rf "$d/dist"
+go run ./cmd/valley-export "$d/dist"
+cp "$d/_headers" "$d/dist/"
+'''
+
+[tasks.dev]
+depends = ["build"]
+run = "npx -y wrangler@4.177.0 dev --local -c tools/valley/cloudflare/wrangler.jsonc"
+
+[tasks.check]
+depends = ["build"]
+run = '''
+set -eu
+go test -vet=all ./...
+node --test tools/valley/*.test.mjs
+npx -y wrangler@4.177.0 deploy --dry-run -c tools/valley/cloudflare/wrangler.jsonc
+'''
