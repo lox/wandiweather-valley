@@ -21,7 +21,7 @@ const survey = (trees) => {
   return gzipSync(data);
 };
 
-async function forest(t, { kind = 1, trees = [], plants = [], yards = [], cover, from = [x + 1024, z], ...changes } = {}) {
+async function forest(t, { kind = 1, includeSurvey = false, trees = [], plants = [], yards = [], cover, from = [x + 1024, z], inspect, ...changes } = {}) {
   const features = { creeks: [line(70)], bridges: [], roads: [], buildings: [], fences: [], power: [], orchards: [], kinds: ['path'], ...changes };
   features.landmarks = { plants, footprints: [], ground: banks(features, yards, { at: () => 302 }) };
   cover ??= { width: 103, kind: new Uint8Array(103 * 103).fill(kind) };
@@ -30,12 +30,14 @@ async function forest(t, { kind = 1, trees = [], plants = [], yards = [], cover,
   const served = { '/creek': survey(trees), '/east': survey([]) };
   t.mock.method(globalThis, 'fetch', async (address) => new Response(served[address], { status: served[address] ? 200 : 404 }));
   const visible = [];
-  await unpackForest({ manifest, features, cover, from }, ({ x0, z0, data, starts, tall, raster }) => {
+  await unpackForest({ manifest, features, cover, from }, (block) => {
+    inspect?.(block);
+    const { x0, z0, data, starts, tall, raster } = block;
     for (let tile = 0; tile < 16; tile++) {
       for (let i = starts[tile]; i < starts[tile] + tall[tile]; i++) {
         const [px, pz, py, bits] = data.subarray(i * 4, i * 4 + 4);
         const form = (bits >> 8) & 15;
-        if (form === FORM.openGum) continue; // survey and landmark fixtures
+        if (!includeSurvey && form === FORM.openGum) continue; // survey and landmark fixtures
         const u = px / PACK.xs + PACK.x0, v = pz / PACK.zs + PACK.z0;
         assert.ok(Math.abs(py / PACK.ys + PACK.y0 - features.landmarks.ground(u, v).y) <= 0.011);
         if (form === FORM.tallGum) assert.ok(raster[Math.floor((v - z) / 4) * 2560 + Math.floor((u - PACK.x0) / 4)] > 0);
@@ -166,4 +168,55 @@ test('leave dry gullies, gardens, crops, buildings, roads, bridges and yards cle
   assert.deepEqual(await forest(t, { buildings }), []);
   const yards = [{ ring: [x - 10, z, x + 10, z, x + 10, z + 1000, x - 10, z + 1000], soft: 1 }];
   assert.deepEqual(await forest(t, { yards }), []);
+});
+
+test('young orchard trees pack the local crown size at the original row positions', async t => {
+  const block = { k: 'nut', a: 0, p: [x * 10, -(z + 100) * 10, 1000, 0, 0, -1000, -1000, 0] };
+  const normal = await forest(t, { creeks: [], orchards: [block] });
+  const crownAt = (u) => u < x + 50 ? { height: 3.55, ratio: 9 } : undefined;
+  const young = await forest(t, { creeks: [], orchards: [{ ...block, crownAt }] });
+  assert.ok(normal.length > 20);
+  assert.equal(young.length, normal.length);
+  assert.ok(young.some(p => p.height < 4.25));
+  assert.ok(young.some(p => p.height > 6));
+  for (const [i, p] of young.entries()) {
+    assert.deepEqual({ ...p, height: normal[i].height }, normal[i]);
+    assert.ok(p.x < x + 50 ? p.height <= 4.25 : p.height === normal[i].height);
+  }
+});
+
+test('a confirmed verge tree supersedes only a coincident tall survey point, including across tile edges', async (t) => {
+  const sample = { x: x - 1, z: z + 48, tile: 1 };
+  const options = { trees: [sample, { ...sample, x: x + 5, tile: 2 }], creeks: [], includeSurvey: true };
+  const pack = (height) => forest(t, { ...options, roadside: {
+    plants: [[x + 0.3, z + 48, height, FORM.avenue, 8], [x + 1, z + 48, height, FORM.avenue, 8]],
+    replaces: () => false,
+  } });
+  const tall = await pack(19);
+  assert.equal(tall.filter(p => p.form === FORM.avenue).length, 2);
+  const mapped = tall.filter(p => p.form === FORM.openGum);
+  assert.equal(mapped.length, 1);
+  assert.ok(mapped[0].x >= x + 5);
+  assert.equal((await pack(4)).filter(p => p.form === FORM.openGum).length, 2);
+});
+
+test('only surviving roadside elms pass their branching and orientation through the forest block', async (t) => {
+  const pollard = { variant: 2, turn: 1.1 };
+  const plants = [
+    [x, z + 20, 20, FORM.avenue, 9, { variant: 0, turn: 0 }], // in the road
+    [x + 6, z + 20, 18, FORM.avenue, 8],
+    [x + 6, z + 274, 19, FORM.avenue, 9, pollard],
+  ];
+  const details = [];
+  const trees = await forest(t, {
+    roads: [line(64)], roadside: { plants, replaces: () => false },
+    inspect({ data, pollards }) {
+      for (const [i, shape] of Object.entries(pollards ?? {})) {
+        assert.equal(data[4 * i + 3], 76 | (FORM.avenue << 8) | (9 << 12));
+        details.push(shape);
+      }
+    },
+  });
+  assert.equal(trees.filter((tree) => tree.form === FORM.avenue).length, 2);
+  assert.deepEqual(details, [pollard]);
 });

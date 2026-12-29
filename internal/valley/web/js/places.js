@@ -23,6 +23,11 @@ export const LANDMARKS = [
   { id: 'battery', name: 'State Battery', about: 'Where gold ore was crushed', x: -240.4, north: 4114, height: 1.7, bearing: 23, tilt: 5 },
   { id: 'creek', name: 'Morses Creek', about: 'By the water below the bridge', x: -127, north: 612, height: 1.7, bearing: 77, tilt: -17 },
   { id: 'bike-park', name: 'Mystic Bike Park', about: 'Where the trails begin', x: -359, north: 4225, height: 1.7, bearing: 80, tilt: -2 },
+  { id: 'cobden-street', name: 'Cobden Street', about: 'Under the street trees in Bright', x: -1560.5, north: 5492.7, height: 1.7, bearing: 111, tilt: 1 },
+  { id: 'avenue', name: 'The avenue', about: 'Pasture and Bennetts Trail', x: 100.9, north: 3193.6, height: 1.7, bearing: 166, tilt: 1 },
+  { id: 'dunphys-hill', name: 'Dunphys Hill', about: 'The town sign above the cutting', x: 284.5, north: 2713.8, height: 1.7, bearing: 145, tilt: 9 },
+  { id: 'valley-through-time', name: 'A valley through time', about: 'Painted sign beyond the crest', x: 269.1, north: 2460.2, height: 1.7, bearing: 163, tilt: 5 },
+  { id: 'taylors-bridge', name: 'Taylors Bridge', about: 'The single-lane crossing', x: -218.8, north: -1198.1, height: 1.7, bearing: 172, tilt: 0 },
 ];
 
 // Watch the animals here under the conditions on the time strip.

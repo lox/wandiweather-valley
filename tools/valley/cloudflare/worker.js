@@ -6,11 +6,16 @@ export default {
     if (path !== '/valley' && !path.startsWith('/valley/')) {
       // The production route /valley* also matches unrelated prefixes.
       if (url.hostname === 'wandiweather.com') return fetch(request);
+      // Cloudflare links to the root of each branch and commit preview.
+      if (path === '/') {
+        url.pathname = '/valley';
+        return Response.redirect(url, 302);
+      }
       // Standalone previews have no weather origin. Forward no user headers.
       if (path === '/api/valley' && request.method === 'GET') {
         return fetch('https://wandiweather.com/api/valley');
       }
-      if (['/', '/weather-image', '/favicon.ico', '/favicon.svg', '/apple-touch-icon.png'].includes(path)) {
+      if (['/weather-image', '/favicon.ico', '/favicon.svg', '/apple-touch-icon.png'].includes(path)) {
         return Response.redirect(`https://wandiweather.com${path}${url.search}`, 302);
       }
       return new Response('Not found', { status: 404 });

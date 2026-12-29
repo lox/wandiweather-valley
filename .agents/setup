@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+if ! command -v mise >/dev/null; then
+  time curl --compressed -fsSL https://mise.run | sh
+fi
+
+# Amp preserves PATH additions from setup in the project snapshot.
+path_line='export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"'
+if ! grep -Fqx "$path_line" "$HOME/.bash_profile"; then
+  echo "$path_line" >> "$HOME/.bash_profile"
+fi
+
+mise trust --quiet mise.toml
+time mise install
+
+echo 'Warming the Go build and test caches'
+time go test -run '^$' ./...
+
+echo 'Caching Wrangler for dev and check'
+time npx --prefer-offline -y wrangler@4.177.0 --version
+
+echo 'Caching the model tools without downloading survey data'
+time uv run --python 3.13 --with-requirements tools/valley/requirements.txt python -V

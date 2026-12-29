@@ -1,5 +1,6 @@
+import { addFaces, paintPanels } from './roadside/panels.js';
 // The scene and its frame: owns every system and runs them in order.
-import { THREE, loadTexture, target, vec2, vec3 } from './gpu.js';
+import { THREE, dataTexture, loadTexture, target, vec2, vec3 } from './gpu.js';
 import { clamp, smoothstep } from './maths.js';
 import { Dem, HeightGrid } from './dem.js';
 import { Ephemeris } from './ephemeris.js';
@@ -45,7 +46,8 @@ const halton = (i, b) => {
 export class Viewer {
   constructor(canvas, manifest, light = false) {
     this.canvas = canvas;
-    this.manifest = manifest;
+    // Extending the sign sheet must not mutate the shared source manifest.
+    this.manifest = { ...manifest, signs: structuredClone(manifest.signs) };
     this.pixels = light ? LIGHT : FULL;
     const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', reversedDepthBuffer: true }));
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -103,6 +105,7 @@ export class Viewer {
   // Fetches and builds everything; tell hears how far along it is, from 0 to 1.
   async load(tell = () => {}) {
     const { manifest } = this;
+    addFaces(manifest.signs);
     const { grids, half, floor } = await this.ask('terrain', { manifest });
     tell(0.2);
     const wrap = (g) => HeightGrid.wrap(g, g.coef);
@@ -117,8 +120,10 @@ export class Viewer {
     this.ground = new Ground(this.renderer, this.terrain, manifest);
     this.trees = new Trees(this.renderer, manifest);
     const eye = this.camera.position;
-    const [, { map }, shapes, { places }] = await Promise.all([this.ground.load(this.pixels.ground), this.ask('ground'), this.ask('trees', { leafSize: this.pixels.leaves }), this.ask('features')]);
+    const [, { map }, shapes, { profile, places }] = await Promise.all([this.ground.load(this.pixels.ground), this.ask('ground'), this.ask('trees', { leafSize: this.pixels.leaves }), this.ask('features')]);
     this.places = places;
+    const uVerge={ value: dataTexture(profile,1,4096,{type:THREE.FloatType,filter:THREE.NearestFilter}) };
+    this.ground.paint.material.uniforms.uVerge = this.ground.shared.uVerge = uVerge;
     this.thermals = new Thermals(this.dem, manifest.cover, map);
     this.ground.setMap(map);
     tell(0.5);
@@ -143,7 +148,9 @@ export class Viewer {
     this.verandas = structures.verandas;
     this.decks = structures.decks;
     this.lamps = structures.lamps;
+    paintPanels(signs,manifest.signs);
     this.built = new Built(structures, signs, { ...shared, uCanopy, uGroundA, uGroundMean });
+    this.built.setDate(this.time);
     this.current = new Current(structures.water, structures.tiles);
     this.habitat = new Habitat(this, map, structures.tiles, structures.paddocks);
     this.wildlife = new Wildlife(this, { ...shared, ...this.near.mob.shared, uCanopy });
@@ -158,7 +165,7 @@ export class Viewer {
     this.stones = new Stones(structures.tiles, { ...bank, uCanopy });
     this.scene.add(this.stones.group);
     this.near.scene.add(this.stones.casters);
-    this.meadow = new Meadow({
+    this.meadow = new Meadow({ uVerge,
       ...bank, ...this.near.mob.shared, ...this.wildlife.grazing, ...this.roots.shared, uAlbedo, uNormalCore,
       uLeafInk, uLeafMean, uBarkA, uBarkN, uLeafTilt,
     }, structures.water, this.terrain, { ...manifest.cover, map }, bankHabitat(this.dem, manifest.cover, map));
@@ -234,6 +241,7 @@ export class Viewer {
     const [full, turned, fresh] = season(ms);
     const { x, y, z } = frame.uLeaf.value;
     this.ground.setDate(ms);
+    this.built?.setDate(ms);
     if (Math.max(Math.abs(full - x), Math.abs(turned - y), Math.abs(fresh - z)) < 0.03) return;
     frame.uLeaf.value.set(full, turned, fresh, 0);
     if (this.loaded) this.trees.bake(this.pixels.tree);

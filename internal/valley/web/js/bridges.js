@@ -18,7 +18,7 @@ const PLANKS = wood([0.22, 0.19, 0.155]);
 const MESH = skin(MATERIAL.concrete, [0.16, 0.165, 0.165]);
 const TILES = skin(MATERIAL.concrete, [0.19, 0.195, 0.195]);
 const BOARD = paint([0.30, 0.285, 0.25]);
-const GRAVEL = skin(MATERIAL.concrete, [0.27, 0.205, 0.135]);
+const GRAVEL = skin(MATERIAL.seal, [0.27, 0.215, 0.155], { seed: 0, span: [0, 0] });
 const WALL = skin(MATERIAL.concrete, [0.23, 0.215, 0.19]);
 const PAVED = { asphalt: [0.12, 0.114, 0.106], concrete: [0.157, 0.139, 0.118] };
 
@@ -159,7 +159,9 @@ function hung(m, line, zs, bank, gated, cables, decks) {
     const up = turn((a.y - b.y) / l, 0, (b.s - a.s) / l);
     const uv = [[a.s, 0], [a.s, 2 * w], [b.s, 2 * w], [b.s, 0]];
     const top = [at(a.s, -w, a.y), at(a.s, w, a.y), at(b.s, w, b.y), at(b.s, -w, b.y)];
-    m.face(top, up, uv, PLANKS);
+    // Grip mesh over the Chinese bridge's boards. Carry the width so the
+    // boards stay centred where the deck widens under the gates.
+    m.face(top, up, uv, gated ? { ...PLANKS, span: [2 * w, 0] } : PLANKS);
     m.face(top.map(([x, y, z]) => [x, y - 0.07, z]), up.map((v) => -v), uv, PLANKS, 0.35);
     for (const u of [-w, w]) m.beam(at(a.s, u, a.y - 0.04), at(b.s, u, b.y - 0.04), 0.08, 0.17, gated ? BROWN : PINE);
     decks.push(...at(a.s, 0, a.y), ...at(b.s, 0, b.y), w);

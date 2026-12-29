@@ -1,37 +1,39 @@
 // The Wandi Pub: a long low house under old iron, with a veranda down the whole of its front,
 // its name on a board along the roof, and a deck and a lawn with tables behind.
 import {
-  DARK, GALVANISED, GUTTER, balustrade, bed, bracket, bunting, chair, cloth, festoon, gable, gutter, iron, lantern, lean, paint, pediment, picnic,
-  settle, spread, steps, table, timber, walls,
+  DARK, GALVANISED, GUTTER, chance, balustrade, bracket, bunting, chair, cloth, festoon, gable, gutter, iron, lean, paint, pediment, picnic,
+  spread, steps, table, timber, walls,
 } from './joinery.js';
 import { YARD } from './ribbons.js';
-import { FORM } from './forest.js';
 import { CONCRETE, MATERIAL, skin } from './solid.js';
 
-const MAROON = paint(0.135, 0.018, 0.024);
-const MAROON_BOARDS = skin(MATERIAL.boards, [0.15, 0.021, 0.028], { seed: 30 });
+const MAROON = paint(0.224, 0.044, 0.039);
+const MAROON_BOARDS = skin(MATERIAL.boards, [0.185, 0.044, 0.037], { seed: 30 });
 const CREAM = paint(0.62, 0.49, 0.25);
 const PALE_BOARDS = skin(MATERIAL.boards, [0.50, 0.42, 0.24], { seed: 74 });
 const LACE = paint(0.72, 0.66, 0.50);
-const ROOF = iron(0.255, 0.262, 0.265, { seed: 60 });
+const ROOF = iron(0.345, 0.341, 0.32, { seed: 60 });
 const SLATE = paint(0.032, 0.043, 0.05);
+const DOOR = -4.15;
 const JARRAH = timber(0.085, 0.036, 0.022);
 const SLAB = timber(0.20, 0.165, 0.125);
-const FLAGS = [cloth(0.60, 0.50, 0.26), cloth(0.30, 0.46, 0.36), cloth(0.50, 0.15, 0.12), cloth(0.62, 0.58, 0.48), cloth(0.24, 0.27, 0.32), cloth(0.58, 0.42, 0.16)];
+const FLAGS = [cloth(0.45, 0.035, 0.045), cloth(0.026, 0.093, 0.28), cloth(0.041, 0.245, 0.129), cloth(0.65, 0.385, 0.036)];
 
 // Metres from the middle of the main outline: south is left as seen from the road.
 const [SOUTH, NORTH] = [-16.9, 17.3];
 const [EDGE, WALL, BACK] = [4.3, 1.55, -4.1]; // of the veranda, the front wall and the back
 const [EAVES, RISE, BEAM] = [3.05, 1.32, 2.26];
-const BAY = (NORTH - SOUTH) / 12;
-const post = (k) => SOUTH + BAY * k;
+// The entry is the fifth of eleven bays. The bays widen to its north.
+const post = (k) => k <= 5 ? SOUTH + 2.85 * k : NORTH - (11 - k) * 3.325;
 
-const triple = (x) => [-0.93, 0, 0.93].map((d) => ({ x: x + d, y: 0.68, w: 0.85, h: 1.27 }));
+// walls() measures its windows from the wall's midpoint.
+const windows = (centre, count) => Array.from({ length: count }, (_, i) => ({
+  x: centre - (SOUTH + NORTH) / 2 + (i - (count - 1) / 2) * 1.02, y: 0.82, w: 0.93, h: 1.31, frame: 0.06,
+}));
 const FRONT = [
-  { x: -15.95, y: 1.0, w: 0.72, h: 1.08 }, { x: -14.75, w: 0.86, h: 2.05, door: 'glazed' }, { x: -12.65, w: 0.86, h: 2.05, door: 'panelled' },
-  { x: -10.75, y: 0.85, w: 0.88, h: 1.15 }, { x: -9.8, y: 0.85, w: 0.88, h: 1.15 },
-  ...triple(-7.5), { x: -4.15, w: 1.5, h: 2.08, door: 'glazed', leaves: 2 }, ...triple(-1.1), ...triple(4.45), ...triple(7.4),
-  { x: 10.2, w: 0.9, h: 2.05, door: 'panelled' }, { x: 12.6, y: 0.85, w: 0.88, h: 1.15 }, { x: 13.55, y: 0.85, w: 0.88, h: 1.15 }, { x: 15.8, y: 0.85, w: 0.88, h: 1.15 },
+  ...windows(-9.9, 1), ...windows(-7.3, 3),
+  { x: DOOR - (SOUTH + NORTH) / 2, w: 1.65, h: 2.14, door: 'glazed', leaves: 2 },
+  ...windows(-0.9, 3), ...windows(4.65, 2), ...windows(8.52, 2), ...windows(12.65, 2),
 ];
 
 export function pub(at) {
@@ -47,6 +49,7 @@ export function pub(at) {
   house(p);
   front(p);
   board(p);
+  planters(p);
   wing(p, behind);
   deck(p, behind);
   lawn(p);
@@ -65,9 +68,9 @@ function house(p) {
   p.solid(SOUTH, NORTH, BACK, WALL, EAVES + RISE);
 
   // What stands on the roof: the cooler behind the board, flues and the old chimney.
-  p.box([-10.6, 4.1, -1.9], [-9.4, 5.35, -0.7], skin(MATERIAL.boards, [0.44, 0.40, 0.30]));
-  p.box([-10.66, 5.35, -1.96], [-9.34, 5.42, -0.64], paint(0.5, 0.46, 0.36));
-  for (const [x, z, y] of [[-5.4, 0.35, 5.0], [6.7, -0.2, 5.1], [-16.1, 0.9, 4.2]]) {
+  p.box([DOOR - 0.6, 4.1, -1.9], [DOOR + 0.6, 5.04, -0.7], skin(MATERIAL.boards, [0.44, 0.40, 0.30]));
+  p.box([DOOR - 0.66, 5.04, -1.96], [DOOR + 0.66, 5.11, -0.64], paint(0.5, 0.46, 0.36));
+  for (const [x, z, y] of [[0.64, 0.35, 5.25], [6.7, -0.2, 5.1], [-16.1, 0.9, 4.2]]) {
     p.turned(x, z, [[0.1, 3.2], [0.1, y], [0.15, y], [0.15, y + 0.13], [0.02, y + 0.22]], GALVANISED, 10);
     p.small.turned(x, z, [[0.2, y - 1.45], [0.11, y - 1.3]], GUTTER, 10);
   }
@@ -86,54 +89,152 @@ function front(p) {
   lean(p, { x0: SOUTH - 0.3, x1: NORTH + 0.3, z0: WALL, z1: EDGE + 0.2, y0: 2.82, y1: 2.5, look: ROOF });
   gutter(p, [SOUTH - 0.3, 2.47, EDGE + 0.25], [NORTH + 0.3, 2.47, EDGE + 0.25]);
   p.bar([SOUTH - 0.02, BEAM + 0.08, EDGE - 0.1], [NORTH + 0.02, BEAM + 0.08, EDGE - 0.1], 0.075, 0.17, MAROON);
-  const under = p.shaded(0.75);
-  for (let k = 0; k <= 12; k++) {
-    under.box([post(k) - 0.055, 0, EDGE - 0.155], [post(k) + 0.055, BEAM, EDGE - 0.045], MAROON);
-    under.box([post(k) - 0.09, 0, EDGE - 0.19], [post(k) + 0.09, 0.09, EDGE - 0.01], CONCRETE);
-    for (const way of [-1, 1]) if (k + way >= 0 && k + way <= 12) bracket(p, post(k) + way * 0.055, BEAM, EDGE - 0.1, way, 0.46, LACE);
-    if (k % 2) under.small.bar([post(k), 2.45, WALL], [post(k), BEAM + 0.05, EDGE - 0.1], 0.05, 0.1, MAROON);
+  const under = p.shaded(0.77);
+  // The north end returns all the way to the last post. The south end is open.
+  under.box([NORTH - 0.09, 0, WALL], [NORTH, 1.1, EDGE - 0.12], MAROON_BOARDS);
+  under.box([NORTH - 0.09, 1.1, WALL], [NORTH, 2.42, EDGE - 0.12], CREAM);
+  for (let k = 0; k <= 11; k++) {
+    const x = post(k);
+    under.box([x - 0.064, 0, EDGE - 0.165], [x + 0.064, BEAM, EDGE - 0.035], MAROON);
+    for (const way of [-1, 1]) if (k + way >= 0 && k + way <= 11) bracket(p, x + way * 0.064, BEAM, EDGE - 0.1, way, 0.4, LACE);
+    under.small.bar([x, 2.72, WALL], [x, BEAM + 0.05, EDGE - 0.1], 0.06, 0.115, MAROON);
+    if (!k) continue;
+    const a = post(k - 1);
+    if (k !== 5) bunting(p, [a, 2.25, 4.11], [x, 2.25, 4.11], 0.055, FLAGS.map((_, i) => FLAGS[(i + k) % FLAGS.length]), { gap: 0.87, wide: 0.18, long: 0.22 });
+    festoon(under, [a, 2.31, 3.85], [x, 2.31, 3.85], 0.23, 0.61, 0.13);
   }
-  // Bunting from post to post, lanterns behind it, and bulbs along the wall.
-  for (let k = 1; k < 12; k++) bunting(p, [post(k), 2.2, EDGE - 0.02], [post(k + 1), 2.2, EDGE - 0.02], 0.1, FLAGS.map((_, i) => FLAGS[(i + 2 * k) % FLAGS.length]));
-  const dim = p.shaded(0.8);
-  for (const x of [-12.6, -11.6, -10.4, -9.3, -1.9, 0.6, 3.4, 6.3, 12.4]) lantern(dim, x, 2.42, 2.35, 0.55);
-  for (let k = 0; k < 12; k += 2) dim.lamp([post(k) + BAY, 2.4, 2.9], 1.5, 0.05);
+  for (const x of [-12, -2.46, 2.6, 10.34]) under.small.box([x - 0.09, 2.07, WALL + 0.04], [x + 0.09, 2.31, WALL + 0.21], DARK);
+  under.small.box([DOOR - 0.68, 0.002, WALL + 0.15], [DOOR + 0.68, 0.02, WALL + 1.0], DARK, 0.5);
 
-  // Slabs to sit on, tables behind them, and what is pinned to the wall.
-  for (const [from, to] of [[2, 3], [3, 4], [5, 6], [6, 7], [8, 9], [10, 11]]) settle(p.shaded(0.85), post(from) + 0.16, post(to) - 0.16, EDGE - 0.62, SLAB);
-  for (const x of [-12.6, -9.8, -7.2, -1.1, 1.8, 7.3, 13.1]) {
-    table(dim.on(x, 0, 2.75), 1.9, 0.72, 0.74, SLAB, JARRAH);
-    for (const [u, turn] of [[-0.55, 0.2], [0.5, -0.15]]) chair(dim.small.on(x + u, 0, 2.05, turn), paint(0.02, 0.06, 0.045));
+  // Mismatched dining sets, some paired beneath the long windows. Keep the
+  // whole entrance bay clear for the walkway between the planters.
+  const oak = timber(0.30, 0.135, 0.048);
+  for (const [i, [x, length]] of [[-15.1, 1.95], [-12.4, 1.72], [-9.9, 1.75], [-7.23, 1.65],
+    [-1.52, 1.62], [0.3, 1.73], [4.6, 1.46], [8.45, 1.6], [12.22, 1.81], [15.48, 1.68]].entries()) {
+    const top = i % 3 ? SLAB : oak;
+    const frame = i % 4 === 0 ? oak : JARRAH;
+    const z = 2.72 + 0.23 * chance(i);
+    table(under.on(x, 0, z), length, 0.79, 0.77, top, frame);
+    for (const v of [-1, 1]) for (const u of [-1, 1]) {
+      const q = under.small.on(x + u * length * 0.23, 0, z + v * 0.61, (v > 0 ? Math.PI : 0) + u * 0.13);
+      chair(q, frame, top);
+      if (i % 3) for (const y of [0.58, 0.69, 0.78]) q.box([-0.17, y, -0.226], [0.17, y + 0.035, -0.205], frame);
+    }
+    under.small.box([x - 0.057, 0.77, z - 0.04], [x + 0.057, 0.858, z + 0.04], LACE);
   }
-  const pinned = p.on(0, 0, WALL).shaded(0.85);
-  for (const [name, x, y, wide] of [['wandi', -5.5, 1.52], ['place', -2.95, 1.34], ['chalk1', -13.7, 1.5], ['chalk2', 2.35, 1.6], ['poster1', -11.95, 1.55], ['poster2', -11.52, 1.62], ['poster3', -5.42, 1.98, 0.28], ['poster1', 9.35, 1.6], ['poster3', 11.2, 1.55]]) pinned.small.sign(name, x, y, 0.035, { wide });
-  p.on(0, 0, EDGE - 0.02).sign('slab', post(0) + 1.5, 1.92, 0.03, { back: [0.2, 0.17, 0.13] });
-  for (const x of [post(0) + 0.5, post(0) + 2.45]) p.small.bar([x, 2.15, EDGE], [x, 2.3, EDGE], 0.012, 0.012, DARK);
-  p.small.box([-4.75, 0.002, WALL + 0.15], [-3.55, 0.02, WALL + 1.0], DARK, 0.5);
-  // The brewer's round lamp on the post by the door.
-  const lamp = p.on(post(4), 2.05, EDGE + 0.32, Math.PI / 2);
-  for (const [r, look] of [[0.3, paint(0.02, 0.10, 0.055)], [0.24, paint(0.55, 0.55, 0.45)], [0.21, paint(0.02, 0.13, 0.07)]]) lamp.plate(spread(0, 2 * Math.PI, 25).slice(0, 24).map((a) => [r * Math.cos(a), 1.25 * r * Math.sin(a)]), -0.05 - (0.3 - r) * 0.1, 0.1 + (0.3 - r) * 0.2, look);
-  p.small.bar([post(4), 2.05, EDGE - 0.05], [post(4), 2.05, EDGE + 0.3], 0.03, 0.03, DARK);
 
-  // Beds edged with sleepers, a drain across the gravel, and a stone seat.
-  for (const [a, b] of [[SOUTH + 0.2, post(2) - 0.6], [post(6) + 0.4, post(8) - 0.3], [post(10) + 0.3, NORTH - 0.3]]) {
-    bed(p, a, b, EDGE + 0.32, EDGE + 1.6, 0.24);
-    for (let x = a + 0.5; x < b - 0.3; x += 0.85) p.plant(x, EDGE + 0.95 + 0.25 * Math.sin(x * 5), FORM.shrub, 0.65 + 0.45 * Math.abs(Math.sin(x * 3.1)), 13);
+  // The timber name hangs between the entry posts. Brewery signs project
+  // perpendicular to the facade and read from either end of the veranda.
+  p.sign('slab', DOOR, 2.15, EDGE + 0.025, { wide: 1.85, back: [0.2, 0.17, 0.13] });
+  for (const x of [DOOR - 0.7, DOOR + 0.7]) p.small.bar([x, 2.34, EDGE], [x, 2.45, EDGE], 0.02, 0.02, DARK);
+  for (const [k, name] of [[0, 'pubSouth'], [2, 'pubPale'], [4, 'pubBlue'], [6, 'pubRound'], [9, 'pubBright'], [10, 'pubNorth']]) {
+    const x = post(k), z = EDGE + 0.4;
+    const width = p.site.signs.at[name][4];
+    for (const h of [2.04, 2.23]) p.bar([x, h, EDGE - 0.06], [x, h, z], 0.027, 0.027, DARK);
+    for (const side of [-1, 1]) p.on(x, 2.12, z, side * Math.PI / 2).sign(name, 0, 0, 0.056);
+    if (k === 6 || k === 9) {
+      const r = width * 0.47;
+      p.on(x, 2.12, z, Math.PI / 2).plate(spread(0, 2 * Math.PI, 25).slice(0, 24).map((a) => [r * Math.cos(a), r * Math.sin(a)]), -0.05, 0.1, SLATE);
+    }
   }
-  p.plant(post(7) + 0.2, EDGE + 1.0, FORM.broadleaf, 3.3, 9);
-  p.small.box([SOUTH, -0.02, 6.6], [NORTH, 0.035, 6.75], DARK);
-  const seat = p.on(-2.1, 0, 5.4, 0.35);
-  seat.box([-0.62, 0.38, -0.2], [0.62, 0.46, 0.2], CONCRETE);
-  for (const x of [-0.42, 0.42]) seat.box([x - 0.09, -0.1, -0.15], [x + 0.09, 0.38, 0.15], CONCRETE);
 }
 
 // Its name, on a board standing along the front of the roof with stays behind it.
 function board(p) {
-  const q = p.on(-10.2, 3.1, WALL + 0.5);
+  const q = p.on(DOOR, 3.1, WALL + 1.12);
   q.sign('pub', 0, 1.05, 0.05, { back: [0.16, 0.13, 0.10] });
   for (const x of [-3.3, -1.1, 1.1, 3.3]) {
     q.bar([x, -0.1, 0.0], [x, 1.3, 0.0], 0.06, 0.06, GUTTER, [0, 0, 1]);
     q.small.bar([x, 1.2, 0], [x, 0.85, -1.6], 0.035, 0.035, GUTTER);
+  }
+
+  // The smaller red board stands on a white trestle upslope of the gutter.
+  const sign = p.on(-12.46, 4.92, 0.65);
+  sign.box([-0.675, -0.655, -0.13], [0.675, 0.655, 0.04], LACE);
+  sign.sign('pubRoof', 0, 0, 0.045);
+  for (const side of [-1, 1]) {
+    sign.bar([side * 0.53, -1.73, 0.41], [side * 0.43, -0.62, 0], 0.052, 0.052, LACE);
+    sign.bar([side * 0.53, -1.2, -0.82], [side * 0.43, -0.62, 0], 0.052, 0.052, LACE);
+    sign.small.bar([-side * 0.53, -1.58, 0.37], [side * 0.43, -0.64, 0], 0.04, 0.04, LACE);
+  }
+}
+
+// One continuous walk through the two staggered rows of half-barrels.
+// Follow the rise of the gravel and ease south past the old stump.
+function planters(p) {
+  const chalk = p.on(DOOR - 1.17, 0, 2.95, -0.13);
+  chalk.box([-0.329, 0.17, -0.037], [0.329, 1.16, 0.012], JARRAH);
+  chalk.sign('chalk1', 0, 0.675, 0.017, { wide: 0.605 });
+  for (const k of [-0.31, 0.31]) {
+    chalk.bar([k, 0, 0.018], [k, 1.18, 0], 0.046, 0.046, JARRAH);
+    chalk.bar([k, 0, -0.5], [k, 1.18, -0.03], 0.046, 0.046, JARRAH);
+  }
+  const sand = skin(MATERIAL.concrete, [0.54, 0.375, 0.20]);
+  const centre = (z) => DOOR - (z - 4.5) * (0.082 + 0.008 * (z - 4.5));
+  const half = 0.99;
+  const edge = ([x, y, z], side, depth = 0) => [x + half * side, y - depth, z];
+  let a = [DOOR, 0, 4.5];
+  for (const z of [5.2, 6.7, 8.25, 9.8, 11.4, 13, 14.3]) {
+    const x = centre(z);
+    const b = [x, p.ground(x, z) + 0.045, z];
+    p.face([edge(a, -1), edge(b, -1), edge(b, 1), edge(a, 1)], sand);
+    for (const side of [-1, 1]) p.face([edge(a, side), edge(b, side), edge(b, side, 0.12), edge(a, side, 0.12)], sand, { ao: 0.74 });
+    p.floor(a, b, half);
+    a = b;
+  }
+  p.face([edge(a, -1), edge(a, -1, 0.12), edge(a, 1, 0.12), edge(a, 1)], sand);
+  for (const [i, depth] of [5.93, 7.73, 9.60, 11.51, 13.61].entries()) {
+    for (const side of [-1, 1]) {
+      const z = depth + side * 0.34;
+      barrel(p, centre(z) + side * (1.51 + 0.09 * chance(i + side)), z, i * 15 + side);
+    }
+  }
+  barrel(p, -4.72, 16.33, 84);
+  const stump = p.on(-6.26, p.ground(-6.26, 16.69), 16.69);
+  stump.turned(0, 0, [[0.56, -0.12], [0.46, 0.14], [0.36, 0.6], [0.38, 0.78]], timber(0.185, 0.154, 0.119), 11);
+  stump.tube([[0, 0.77, 0], [0, 0.79, 0]], 0.38, SLAB, 11);
+
+  // Service cabinet and its pair of yellow bollards just inside the south rails.
+  const box = p.on(-15.73, p.ground(-15.73, 15.3), 15.3, 0.34);
+  box.box([-0.65, -0.24, -0.38], [0.65, 1.64, 0.38], paint(0.215, 0.286, 0.27));
+  for (const side of [-1, 1]) {
+    box.small.box([0.31 * side - 0.29, 0.19, 0.38], [0.31 * side + 0.29, 1.56, 0.405], paint(0.245, 0.315, 0.31));
+    box.tube([[1, -0.16, side * 0.81], [1, 0.98, side * 0.81]], 0.061, paint(0.82, 0.52, 0.065), 8);
+  }
+}
+
+function barrel(pub, x, z, seed) {
+  const p = pub.on(x, pub.ground(x, z), z, chance(seed) * 6.28);
+  const hoop = paint(0.32, 0.34, 0.319);
+  const oak = timber(0.076, 0.06, 0.049);
+  p.turned(0, 0, [[0.331, -0.04], [0.389, 0.2], [0.412, 0.49], [0.38, 0.49], [0.377, 0.432]], oak, 20);
+  p.tube([[0, 0.42, 0], [0, 0.444, 0]], 0.377, paint(0.044, 0.03, 0.017), 18);
+  for (const [r, y] of [[0.361, 0.05], [0.391, 0.194], [0.409, 0.367]]) {
+    p.turned(0, 0, [[r, y], [r + 0.008, y + 0.044]], hoop, 20);
+  }
+  for (let j = 0; j < 20; j++) {
+    const angle = (j * 2 * Math.PI) / 20;
+    const point = (r, h) => [r * Math.cos(angle), h, r * Math.sin(angle)];
+    p.small.bar(point(0.39, 0.238), point(0.414, 0.49), 0.005, 0.006, DARK);
+  }
+  // Central box plant with scattered small blossoms at the rim.
+  for (let j = 0; j < 13; j++) {
+    const a = j * 2.39 + seed, h = 0.64 + 0.36 * chance(j + seed), r = 0.026 + j * 0.015;
+    const u = r * Math.cos(a), v = r * Math.sin(a);
+    const tint = 0.52 + 0.65 * chance(seed - j);
+    const leaf = paint(0.078 * tint, 0.13 * tint, 0.022 * tint);
+    p.tube([[0.3 * u, 0.44, 0.3 * v, 0.013], [u, h - 0.137, v, 0.025]], 0.023, JARRAH, 5);
+    p.tube([[u, h - 0.192, v, 0.026], [u, h - 0.085, v, 0.102], [u * 1.27, h, v, 0.037]], 0.046, leaf, 5);
+    for (let k = 0; k < 4; k++) {
+      const dir = 2.4 * k + a, dx = 0.075 * Math.cos(dir), dz = 0.075 * Math.sin(dir);
+      p.small.tube([[u, h - 0.13, v, 0.029], [u + dx, h - 0.064, v + dz, 0.056], [u + dx * 1.5, h - 0.026, v + dz * 1.5, 0.01]], 0.022, leaf, 4);
+    }
+    if (chance(seed + 8) > 0.46 && j < 8) {
+      const b = 0.29 * Math.cos(a), c = 0.29 * Math.sin(a);
+      const petal = chance(j * 42 + seed) > 0.38 ? LACE : paint(0.79, 0.075, 0.21);
+      p.small.tube([[b, 0.435, c, 0.012], [b, 0.515, c, 0.049]], 0.03, leaf, 5);
+      p.small.tube([[b, 0.51, c, 0.026], [b, 0.545, c, 0.052], [b, 0.57, c, 0.016]], 0.04, petal, 6);
+    }
   }
 }
 
