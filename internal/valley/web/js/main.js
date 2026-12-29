@@ -11,7 +11,7 @@ import { Timeline } from './timeline.js';
 import { Labels } from './labels.js';
 import { Quality } from './quality.js';
 import { FrameStats, requestedScene, WEATHER_SCENES, WeatherPreview } from './debug.js';
-import { HABITATS, LANDMARKS, LOW_START, SEASONS, START, SUMMITS, TOUR, VIEWS, view } from './places.js';
+import { LOW_START, sceneMenu, SEASONS, START, SUMMITS, TOUR, view } from './places.js';
 import { address, cameraPlace, parseAddress, placeActions, sceneURL } from './saved-place.js';
 import { ValleySound } from './sound.js';
 import { soundPanel } from './sound-panel.js';
@@ -583,16 +583,21 @@ async function boot() {
     explorer.goTo(view(place));
     canvas.focus();
   };
-  choices($('place-list'), LANDMARKS, visit, manifest.scenes);
-  choices($('view-list'), VIEWS, visit, manifest.scenes);
-  choices($('habitat-list'), HABITATS, visit, manifest.scenes);
-  choices($('animal-list'), WEATHER_SCENES.filter(s => s.animal), startPreview, manifest.scenes);
-  choices($('weather-list'), WEATHER_SCENES.filter(s => !s.animal), startPreview, manifest.scenes);
+  const debug = params.has('debug');
+  const menu = sceneMenu(WEATHER_SCENES, debug);
+  $('habitats').hidden = !menu.habitats.length;
+  $('place-list').classList.toggle('gallery', !debug);
+  $('animal-list').classList.toggle('gallery', !debug);
+  choices($('place-list'), menu.landmarks, visit, manifest.scenes);
+  choices($('view-list'), menu.views, visit, manifest.scenes);
+  choices($('habitat-list'), menu.habitats, visit, manifest.scenes);
+  choices($('animal-list'), menu.animals, startPreview, manifest.scenes);
+  choices($('weather-list'), menu.weather, startPreview, manifest.scenes);
 
   $('weather-effect').addEventListener('click', () => { preview.toggle(); effect(); });
   $('weather-reset').addEventListener('click', () => preview.resetView());
   $('weather-exit').addEventListener('click', resumeTimeline);
-  const draw = debugPanel(viewer, params.has('debug'));
+  const draw = debugPanel(viewer, debug);
   const requested = requestedScene(params);
   if (requested) {
     select($(requested.animal ? 'animals-tab' : 'weather-tab'));

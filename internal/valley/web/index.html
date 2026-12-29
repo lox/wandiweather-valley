@@ -284,7 +284,7 @@ dialog a { color: #a8d5ff; }
 #places [role="tablist"] { gap: clamp(12px, 5vw, 32px); }
 #places [role="tabpanel"] { padding-block: 12px; }
 #animals-panel h3 { margin: 4px 0 6px; font-size: 0.9rem; }
-#animals-panel ul + h3 { margin-top: 16px; }
+#habitats:not([hidden]) + h3 { margin-top: 16px; }
 #places .places { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; margin: 0 -6px; }
 #places .places button { display: flex; align-items: center; gap: 12px; padding: 5px 6px; height: 100%; }
 #places .places img { flex: none; width: 83px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--glass); }
@@ -292,8 +292,8 @@ dialog a { color: #a8d5ff; }
 #places time { white-space: nowrap; }
 #places time::before { content: " · "; }
 @media (min-width: 625px) {
-  #animals-panel .places img { width: 74px; height: 46px; }
-  #animals-panel .places button { padding-block: 3px; }
+  #animals-panel .places:not(.gallery) img { width: 74px; height: 46px; }
+  #animals-panel .places:not(.gallery) button { padding-block: 3px; }
 }
 #places .gallery { gap: 10px; margin: 4px 0; grid-auto-rows: minmax(140px, auto); }
 #places .gallery button { position: relative; align-items: end; padding: 12px; overflow: hidden; }
@@ -305,11 +305,13 @@ dialog a { color: #a8d5ff; }
 #places .gallery span { position: relative; z-index: 1; text-shadow: 0 1px 4px #000; }
 #places .gallery small { font-size: 0.75rem; text-wrap: balance; color: rgb(255 255 255 / 0.88); }
 @media (hover: hover) { #places .gallery button:enabled:hover { box-shadow: 0 0 0 2px white; } }
-#weather-list.gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; grid-auto-rows: minmax(132px, auto); }
+#animal-list.gallery, #weather-list.gallery { grid-auto-rows: minmax(132px, auto); }
+#weather-list.gallery { margin-top: 8px; }
+#animal-list.gallery img { object-position: 50% 30%; }
 #season-options { min-width: 0; border: 0; }
 #season-options > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 #season-today { border: 1px solid var(--line); flex: none; }
-#season-list.gallery { grid-auto-rows: minmax(clamp(132px, 50dvh - 150px, 192px), auto); gap: 12px; }
+#view-list.gallery, #season-list.gallery { grid-auto-rows: minmax(clamp(132px, 50dvh - 150px, 192px), auto); gap: 12px; }
 #season-list button[aria-pressed="true"] { box-shadow: 0 0 0 2px white; }
 #season-list button[aria-pressed="true"]::before {
   content: "✓"; position: absolute; z-index: 1; top: 10px; right: 10px; border-radius: 50%;
@@ -323,10 +325,9 @@ dialog a { color: #a8d5ff; }
 #visit-place.button, #visit-place[hidden] + #save-place { background: rgb(255 255 255 / 0.92); color: #0c1218; }
 @media (max-width: 624px) {
   #places .places:not(.gallery) { grid-template-columns: 1fr; }
-  #weather-list.gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #places .gallery button { padding: 10px; }
-  #weather-list.gallery time { display: block; }
-  #weather-list.gallery time::before { content: none; }
+  #places .gallery time { display: block; }
+  #places .gallery time::before { content: none; }
   #secret-place { padding-block: 10px; }
   #secret-place .button { padding: 0 9px; }
 }
@@ -564,8 +565,10 @@ dialog a { color: #a8d5ff; }
     <ul class="places" id="place-list"></ul>
   </section>
   <section role="tabpanel" id="animals-panel" aria-labelledby="animals-tab" hidden>
-    <h3>Wildlife at your chosen time</h3>
-    <ul class="places" id="habitat-list"></ul>
+    <div id="habitats" hidden>
+      <h3>Wildlife at your chosen time</h3>
+      <ul class="places" id="habitat-list"></ul>
+    </div>
     <h3>Simulated encounters</h3>
     <ul class="places" id="animal-list"></ul>
   </section>

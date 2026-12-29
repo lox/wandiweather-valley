@@ -47,6 +47,23 @@ export const VIEWS = [
 
 export const PLACES = [...LANDMARKS, ...HABITATS, ...VIEWS];
 
+// The public menu opens on the strongest views. Keep the full catalogue
+// available for testing without changing what a saved link can open.
+export function sceneMenu(previews, debug = false) {
+  const animals = previews.filter(s => s.animal);
+  const weather = previews.filter(s => !s.animal);
+  if (debug) return { landmarks: LANDMARKS, views: VIEWS, habitats: HABITATS, animals, weather };
+
+  const pick = (list, ...ids) => ids.map(id => list.find(item => item.id === id));
+  return {
+    landmarks: pick(LANDMARKS, 'creek', 'bridge', 'pub', 'orchards', 'cobden-street', 'bike-park'),
+    views: pick(VIEWS, 'launch', 'upper-valley', 'huggins', 'village'),
+    habitats: [],
+    animals: pick(animals, 'roos', 'birds', 'rosella', 'joey', 'ganggang', 'sulphur'),
+    weather: pick(weather, 'mist', 'fog', 'rays', 'gold', 'clouds', 'storm'),
+  };
+}
+
 // A slow flight up the valley and back down to the creek.
 export const TOUR = [
   { ...START, seconds: 9, stay: 5 },

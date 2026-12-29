@@ -38,11 +38,11 @@ The places people visit are built by hand to match photos of them. [`landmarks.j
 - [`signs.py`](../tools/valley/signs.py) draws the lettering in open fonts. Where a photo shows a sign but not what it says, the words are grey lines.
 - The photos are not in the repository, because other people hold the rights to them.
 
-To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The destinations in **Scenes** are in [`places.js`](../internal/valley/web/js/places.js). Each destination and preview has a WebP thumbnail captured from the viewer at `internal/valley/web/scenes/<id>.webp`. The browser loads the images when you open their tab.
+To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The destinations and the shortlist for **Scenes** are in [`places.js`](../internal/valley/web/js/places.js). Each destination and preview has a WebP thumbnail captured from the viewer at `internal/valley/web/scenes/<id>.webp`. The browser loads the images when you open their tab.
 
 ## From Bright along Morses Creek Road
 
-Choose **Cobden Street**, **The avenue**, **Dunphys Hill**, **A valley through time** or **Taylors Bridge** under **Scenes → Landmarks** to see the public road at walking height. The first sign is above the cutting. The illustrated panel stands further along, beyond the crest.
+Open the full Scenes menu (`/valley?debug`) and choose **Cobden Street**, **The avenue**, **Dunphys Hill**, **A valley through time** or **Taylors Bridge** under **Scenes → Landmarks** to see the public road at walking height. The first sign is above the cutting. The illustrated panel stands further along, beyond the crest.
 
 The [roadside model](../internal/valley/web/js/roadside/route.js) adds the street trees, kerbs, signs, fences, overhead lines, orchard netting and bridge approaches. The public landscape is an interpretation of summer observations. Distances, species, dimensions, artwork and the shape of the cutting are estimates. The bridge taper and the bank profiles are visual corrections to the map. The model is unsuitable for navigation or measurements.
 
@@ -74,7 +74,7 @@ Fog pools over the valley floor. Where the creek bed holds water, a thinner laye
 
 ## Wildlife
 
-Open **Scenes → Animals** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
+In the full menu (`/valley?debug`), open **Scenes → Animals** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
 
 The animals and their locations are simulated. Kangaroos graze in 16 handpicked clearings and in additional [paddocks](../internal/valley/web/js/paddocks.js) identified from the map. Each new mob needs gently sloping grass near shelter and enough space to bound away clear of fences, roads, buildings and water. The same map gives the same territories on every visit.
 
@@ -249,7 +249,7 @@ The model grows the limbs and bark of each gum from a small set of tree shapes. 
 
 Most of the windsock paddock maps to soil. On soil, the same pattern guides the height of the grass and the colour between tufts. Open `/valley?paraglide=landing` and watch the patches pass under the pilot as the broad field markings fade. Press **R** to repeat and **V** to check the view from the harness.
 
-Choose **Places → Chinese Swing Bridge** and walk towards the red gate. The gravel should continue up the ramp. Look down the deck: the wire grip should fade into the timber before the individual boards disappear. In rain, look for a break in the sheen at each joint.
+Choose **Scenes → Landmarks → Chinese Swing Bridge** and walk towards the red gate. The gravel should continue up the ramp. Look down the deck: the wire grip should fade into the timber before the individual boards disappear. In rain, look for a break in the sheen at each joint.
 
 [`creekbank.js`](../internal/valley/web/js/creekbank.js) samples the land cover, canopy and slope behind each bank independently. Along flowing streams, these samples and the width and fall of the channel guide the mix of sedges, ferns and blackberry thickets. On sunny lowland banks the canes can spread uphill through scrub. Some broadleaf trees by the water grow weeping crowns. These species are visual estimates. The trees keep their mapped positions and heights.
 
@@ -259,7 +259,7 @@ Up close, [`sedge.js`](../internal/valley/web/js/sedge.js) builds individual arc
 
 [`water.js`](../internal/valley/web/js/water.js) traces nearby reflections on the previous frame’s air sampling grid, then reads the colour from the resolved image. When Auto changes detail, it keeps the previous colour and distance images until the creek has drawn, so reflections continue across the switch. Outside the frame, after a camera jump and at a distance, the water uses the sky, canopy heights and terrain instead. Falling rain adds rings at close range.
 
-Open **Scenes → Weather** to try simulated conditions at a preset time and place. Click the effect at the bottom to switch it on and off at the same time of day. **Reset view** brings you back to the starting point. **Exit** restores your previous view and timeline. **F** only toggles stats. To open a scene directly, use `/valley?scene=rays` for sunbeams, or replace `rays` with `mist`, `fog`, `clouds`, `gold`, `rain`, `wind`, `storm` or `night`. Existing `?debug=rays` links also show the performance panel.
+Open **Scenes → Weather** to try simulated conditions at a preset time and place. Open `/valley?debug` for the full list of landmarks, habitats, views, animals and weather. Click the effect at the bottom to switch it on and off at the same time of day. **Reset view** brings you back to the starting point. **Exit** restores your previous view and timeline. **F** only toggles stats. To open a scene directly, use `/valley?scene=rays` for sunbeams, or replace `rays` with `mist`, `fog`, `clouds`, `gold`, `rain`, `wind`, `storm` or `night`. Existing `?debug=rays` links also show the performance panel.
 
 **GPU** averages the browser's WebGL timer readings for up to ten sampled frames per second. This can exceed the interval between frames. Use it to compare GPU work across views and detail settings. A dash means the browser has no valid timing yet or does not support GPU timers.
 

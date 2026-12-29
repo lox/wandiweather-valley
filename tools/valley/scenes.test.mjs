@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { HABITATS, LANDMARKS, PLACES, SEASONS, VIEWS } from '../../internal/valley/web/js/places.js';
+import { HABITATS, LANDMARKS, PLACES, sceneMenu, SEASONS, VIEWS } from '../../internal/valley/web/js/places.js';
 import { sceneURL } from '../../internal/valley/web/js/saved-place.js';
 import { requestedScene, WEATHER_SCENES } from '../../internal/valley/web/js/debug.js';
 
@@ -16,6 +16,37 @@ test('Scenes keeps places on the timeline and previews in separate lists', () =>
   for (const p of places) {
     assert.ok([p.x, p.north, p.height, p.bearing, p.tilt].every(Number.isFinite), p.name);
     assert.ok(!p.time, p.name);
+  }
+});
+
+test('the public menu leads with the creek and immediate wildlife encounters', () => {
+  const menu = sceneMenu(WEATHER_SCENES);
+  assert.equal(menu.landmarks[0].id, 'creek');
+  assert.ok(menu.landmarks.some(s => s.id === 'bridge'));
+  assert.ok(menu.views.some(s => s.id === 'launch'));
+  assert.deepEqual(menu.habitats, []);
+  assert.ok(menu.animals.some(s => s.id === 'roos'));
+  assert.ok(menu.animals.some(s => s.id === 'birds'));
+  assert.ok(menu.weather.some(s => s.id === 'mist'));
+  const full = sceneMenu(WEATHER_SCENES, true);
+  for (const [tab, items] of Object.entries(menu)) {
+    assert.ok(items.length <= 6, tab);
+    assert.equal(new Set(items).size, items.length, tab);
+    for (const item of items) assert.ok(full[tab].includes(item), tab);
+  }
+});
+
+test('debug keeps the full catalogue and unlisted previews still open from links', () => {
+  const menu = sceneMenu(WEATHER_SCENES, true);
+  assert.deepEqual(menu.landmarks, LANDMARKS);
+  assert.deepEqual(menu.habitats, HABITATS);
+  assert.deepEqual(menu.views, VIEWS);
+  assert.deepEqual(menu.animals, WEATHER_SCENES.filter(s => s.animal));
+  assert.deepEqual(menu.weather, WEATHER_SCENES.filter(s => !s.animal));
+  for (const scene of WEATHER_SCENES) {
+    for (const key of ['scene', 'debug']) {
+      assert.equal(requestedScene(new URLSearchParams({ [key]: scene.id })), scene);
+    }
   }
 });
 
