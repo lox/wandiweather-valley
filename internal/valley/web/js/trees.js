@@ -7,7 +7,7 @@ import { CLUSTER, FORM, PACK, WOOD } from './forest.js';
 import { LEAF_LAYERS } from './leaves.js';
 import { OBJECT_BOUNCE_GLSL } from './bounce.js';
 import { CANOPY_SUN_GLSL, TREETOP_GLSL } from './ground.js';
-import { CAST_GLSL, SHADOW_GLSL } from './shadows.js';
+import { CAST_GLSL, MOB_GLSL, MOVING_GLSL, SHADOW_GLSL } from './shadows.js';
 
 const AZIMUTHS = 8;
 const ELEVATIONS = 4;
@@ -98,20 +98,32 @@ void lightLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, 
   float nh = max(dot(n, h), 0.0), f = 0.04 + 0.96 * pow(1.0 - max(dot(h, toEye), 0.0), 5.0);
   direct += uSunLight * sun * look.x * f * (pow(nh, 22.0) * 0.62) * max(nl, 0.0) * ao;
 }
+`;
+
+// Trees and meadow foliage can separate warm sunlight from cooler fill
+// here. Air only needs the lost luminance for temporal filtering.
+export const LEAF_SHADOW_GLSL = /* glsl */ `${MOB_GLSL}${MOVING_GLSL}
 float beamShare(vec3 direct, vec3 light) {
   const vec3 luma = vec3(0.25, 0.60, 0.15);
   return saturate(dot(direct, luma) / max(dot(light, luma), 1e-9));
 }
+vec4 shadeLeaf(vec3 direct, vec3 fill, float sun) {
+  float moving = 0.0;
+  if (sun > 0.001) {
+    float reach = distance(uCamera, vWorld);
+    if (uMovingStrength > 0.0 && reach < 210.0) moving = movingShade(vWorld);
+    if (uMobStrength > 0.0 && reach < 140.0) moving = max(moving, mobShade(vWorld));
+  }
+  float shadow = moving * beamShare(direct, direct + fill);
+  return vec4(direct * (1.0 - moving) + fill, shadow > 0.0 ? 4.0 + shadow : 1.0);
+}
 `;
 
-const TREE_LIGHT_GLSL = /* glsl */ `${LEAF_LIGHT_GLSL}
+const TREE_LIGHT_GLSL = /* glsl */ `${LEAF_LIGHT_GLSL}${LEAF_SHADOW_GLSL}
 vec4 treeLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce) {
   vec3 direct, sky;
   lightLeaf(albedo, n, toEye, sun, ao, look, bounce, direct, sky);
-  vec3 L = direct + sky;
-  // Leaves receive the moving shadow but not screen-space contacts.
-  // Store their beam share between opaque (1) and tracked geometry (>1.5).
-  return vec4(L, 1.0 + 0.5 * beamShare(direct, L));
+  return shadeLeaf(direct, sky, sun);
 }
 `;
 
@@ -272,11 +284,12 @@ void main() {
   vTone = leaf ? leafColour(form, place.xz, build.z) : vec3(bend.w, p.y, 0.0);
 }`;
 
-const MESH_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${TREE_LIGHT_GLSL}${LEAF_TURN_GLSL}${BARK_GLSL}${SHADOW_GLSL}
+const MESH_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_TURN_GLSL}${BARK_GLSL}${SHADOW_GLSL}
 in vec3 vWorld, vCoord, vTone; in vec4 vNormal; flat in vec4 vLook; flat in int vLeaf; flat in float vHash;
 uniform sampler2DArray uLeafShape, uLeafInk, uLeafTilt, uBarkA, uBarkN;
 uniform vec3 uLeafMean[${LEAF_LAYERS}], uCamera;
 uniform float uFrame, uWet; uniform bool uMask;
+${TREE_LIGHT_GLSL}
 out vec4 o;
 const float SHARP = -1.5; // finer texture than the pixels need: temporal filtering sees to the rest
 void mask() {
@@ -411,11 +424,12 @@ void main() {
   gl_Position = uViewProj * vec4(fromCamera(vWorld), 1.0);
 }`;
 
-const CARD_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${TREE_LIGHT_GLSL}${LEAF_TURN_GLSL}${SHADOW_GLSL}${CARD_FRAGMENT_COMMON}
+const CARD_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_TURN_GLSL}${SHADOW_GLSL}${CARD_FRAGMENT_COMMON}
 in vec3 vWorld, vTone; in vec2 vUv; in vec4 vView; in vec2 vShade; flat in vec4 vTree; flat in vec2 vLook;
 uniform vec3 uCamera;
 uniform vec2 uCardRange, uShell;
 uniform float uFrame, uWet;
+${TREE_LIGHT_GLSL}
 out vec4 o;
 vec2 spin(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 void main() {

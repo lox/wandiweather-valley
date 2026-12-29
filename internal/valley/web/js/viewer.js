@@ -134,8 +134,9 @@ export class Viewer {
     this.air = new Air(this.renderer, { sky: this.sky, ridges: this.ridges, near: this.near, ground: this.ground, floor, shared: clouds });
     this.bounce = new GroundLight(this.renderer, this.ground, this.ridges, this.pixels.bounce);
     const shared = { ...this.ridges.shared, ...this.near.shared, ...this.near.toLight, ...clouds, ...this.bounce.shared };
-    this.trees.materials({ ...shared, uAlbedo: this.ground.shared.uAlbedo, uCanopy: this.ground.shared.uCanopy, uNormalCore: this.ground.shared.uNormalCore, uShell: this.ground.shared.uShell });
-    const { uCanopy, uGroundA, uGroundMean, uAlbedo, uNormalCore, uPaintKind, uPaintShape, uPaintWindow } = this.ground.shared;
+    const movingShadows = { ...this.near.mob.shared, ...this.near.moving.shared };
+    const { uCanopy, uGroundA, uGroundMean, uAlbedo, uNormalCore, uPaintKind, uPaintShape, uPaintWindow, uShell } = this.ground.shared;
+    this.trees.materials({ ...shared, ...movingShadows, uAlbedo, uCanopy, uNormalCore, uShell });
     const { uLeafInk, uLeafMean, uBarkA, uBarkN, uLeafTilt } = this.trees.shared;
     this.roots = new Roots(this.trees, this.dem, { ...shared, uCanopy, uPaintKind, uPaintWindow, uBarkA, uBarkN });
     this.scene.add(this.ground.mesh({ ...shared, ...this.roots.shared }, 32), this.trees.group, this.roots.mesh, this.sky.group);
@@ -167,7 +168,7 @@ export class Viewer {
     this.scene.add(this.stones.group);
     this.near.scene.add(this.stones.casters);
     this.meadow = new Meadow({
-      ...bank, uVerge, ...this.near.mob.shared, ...this.near.moving.shared,
+      ...bank, uVerge, ...movingShadows,
       ...this.wildlife.grazing, ...this.roots.shared, uAlbedo, uNormalCore,
       uLeafInk, uLeafMean, uBarkA, uBarkN, uLeafTilt,
     }, structures.water, this.terrain, { ...manifest.cover, map }, bankHabitat(this.dem, manifest.cover, map));

@@ -355,14 +355,13 @@ void main() {
   // Only shade the surface. The air, mist and light shafts in front of
   // it are added below. Decode the sky and direct shares from contactLight.
   bool receiver = uContacts && surface.a < 0.0 && reach < CONTACT_RANGE;
-  // Terrain already uses all 16 fragment samplers. Shade its direct
-  // share and that of tree leaves here. Grass shaded its beam in RGB.
+  // Terrain uses all 16 fragment samplers. Shade contactLight surfaces
+  // here. Trees and grass have already shaded their leaves in RGB.
   bool subject = uMovingStrength > 0.0 && reach < 210.0;
   bool mob = uMobStrength > 0.0 && reach < 140.0;
   float moving = 0.0, direct = 0.0;
-  if (subject || mob) {
-    if (surface.a < 0.0) direct = floor(-surface.a / 32.0) / 31.0;
-    else if (surface.a > 1.0 && surface.a <= 1.5) direct = 2.0 * (surface.a - 1.0);
+  if (surface.a < 0.0 && (subject || mob)) {
+    direct = floor(-surface.a / 32.0) / 31.0;
     if (direct > 0.0) {
       if (subject) moving = movingShade(uCamera + ray);
       if (mob) moving = max(moving, mobShade(uCamera + ray));

@@ -9,8 +9,8 @@ import { BRACKEN_GLSL, PAINT_GLSL, ROOT_GLSL, SWARD_GLSL } from './ground.js';
 import { BRAMBLE, FERN, LEAF_LAYERS, TUSSOCK } from './leaves.js';
 import { Litter } from './litter.js';
 import { sedge } from './sedge.js';
-import { CAST_GLSL, MOB_GLSL, MOVING_GLSL, SHADOW_GLSL } from './shadows.js';
-import { LEAF_LIGHT_GLSL, WIND_GLSL } from './trees.js';
+import { CAST_GLSL, SHADOW_GLSL } from './shadows.js';
+import { LEAF_LIGHT_GLSL, LEAF_SHADOW_GLSL, WIND_GLSL } from './trees.js';
 
 const STRIP = 4; // short runs keep fewer off-screen cells attached to visible ones
 const SEDGE_BLEND = 1.5; // metres either side of a tuft's changeover distance
@@ -121,25 +121,16 @@ uniform vec3 uCamera; uniform float uFrame, uWet;
 out vec4 o;
 `;
 
-const PLANT_FRAGMENT_HEAD = /* glsl */ `${FRAGMENT_HEAD}${LAMP_GLSL}${MOB_GLSL}${MOVING_GLSL}
+const PLANT_FRAGMENT_HEAD = /* glsl */ `${FRAGMENT_HEAD}${LAMP_GLSL}${LEAF_SHADOW_GLSL}
 vec4 lit(vec3 albedo, vec3 n, float ao, float noise) {
   vec3 toEye = normalize(uCamera - vWorld);
   float cloud = cloudSun(vWorld), sun = ridgeSun(vWorld.xz, 0.2) * cloud;
   vec3 bounce = bounceAt(vWorld.xz, cloud, uWet);
-  float moving = 0.0;
-  if (sun > 0.001) {
-    float reach = distance(uCamera, vWorld);
-    sun *= nearSun(vWorld, n, reach, noise);
-    if (sun > 0.001 && uMovingStrength > 0.0 && reach < 210.0) moving = movingShade(vWorld);
-    if (sun > 0.001 && uMobStrength > 0.0 && reach < 140.0) moving = max(moving, mobShade(vWorld));
-  }
+  if (sun > 0.001) sun *= nearSun(vWorld, n, distance(uCamera, vWorld), noise);
   vec3 direct, sky;
   lightLeaf(albedo * (1.0 - 0.2 * uWet), n, toEye, sun, ao, vec2(0.25 + 0.6 * uWet, 0.55), bounce, direct, sky);
   vec3 fill = sky + albedo * ao * lampLight(vWorld, n);
-  // Keep the sky and lamp colours intact under a moving shadow. Air uses
-  // the lost share for temporal filtering without shading these pixels again.
-  float shadow = moving * beamShare(direct, direct + fill);
-  return vec4(direct * (1.0 - moving) + fill, shadow > 0.0 ? 4.0 + shadow : 1.0);
+  return shadeLeaf(direct, fill, sun);
 }
 `;
 
