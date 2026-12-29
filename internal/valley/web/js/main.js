@@ -525,7 +525,7 @@ async function boot() {
   const tour = $('tour');
   tour.addEventListener('click', () => {
     if (explorer.stops) return explorer.leave();
-    resumeTimeline();
+    resumeTimeline({ keepPosition: true });
     if (explorer.pilot) explorer.takeOff();
     const state = show();
     explorer.tour(TOUR.filter((p) => !clouded(p, state)).map(view));
