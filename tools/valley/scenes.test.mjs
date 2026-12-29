@@ -24,16 +24,24 @@ test('the public menu leads with the creek and immediate wildlife encounters', (
   assert.equal(menu.landmarks[0].id, 'creek');
   assert.ok(menu.landmarks.some(s => s.id === 'bridge'));
   assert.ok(menu.views.some(s => s.id === 'launch'));
-  assert.deepEqual(menu.habitats, []);
   assert.ok(menu.animals.some(s => s.id === 'roos'));
   assert.ok(menu.animals.some(s => s.id === 'birds'));
   assert.ok(menu.weather.some(s => s.id === 'mist'));
   const full = sceneMenu(WEATHER_SCENES, true);
-  for (const [tab, items] of Object.entries(menu)) {
+  for (const tab of ['landmarks', 'views', 'animals', 'weather']) {
+    const items = menu[tab];
     assert.ok(items.length <= 6, tab);
     assert.equal(new Set(items).size, items.length, tab);
     for (const item of items) assert.ok(full[tab].includes(item), tab);
   }
+});
+
+test('every timeline destination is reachable exactly once without debug', () => {
+  const menu = sceneMenu(WEATHER_SCENES);
+  assert.deepEqual(menu.habitats, HABITATS);
+  const visits = [...menu.landmarks, ...menu.moreLandmarks, ...menu.views, ...menu.moreViews, ...menu.habitats];
+  assert.equal(visits.length, PLACES.length);
+  assert.deepEqual(new Set(visits), new Set(PLACES));
 });
 
 test('debug keeps the full catalogue and unlisted previews still open from links', () => {
@@ -41,6 +49,8 @@ test('debug keeps the full catalogue and unlisted previews still open from links
   assert.deepEqual(menu.landmarks, LANDMARKS);
   assert.deepEqual(menu.habitats, HABITATS);
   assert.deepEqual(menu.views, VIEWS);
+  assert.deepEqual(menu.moreLandmarks, []);
+  assert.deepEqual(menu.moreViews, []);
   assert.deepEqual(menu.animals, WEATHER_SCENES.filter(s => s.animal));
   assert.deepEqual(menu.weather, WEATHER_SCENES.filter(s => !s.animal));
   for (const scene of WEATHER_SCENES) {

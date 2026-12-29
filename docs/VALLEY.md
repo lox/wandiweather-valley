@@ -38,11 +38,11 @@ The places people visit are built by hand to match photos of them. [`landmarks.j
 - [`signs.py`](../tools/valley/signs.py) draws the lettering in open fonts. Where a photo shows a sign but not what it says, the words are grey lines.
 - The photos are not in the repository, because other people hold the rights to them.
 
-To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The destinations and the shortlist for **Scenes** are in [`places.js`](../internal/valley/web/js/places.js). Each destination and preview has a WebP thumbnail captured from the viewer at `internal/valley/web/scenes/<id>.webp`. The browser loads the images when you open their tab.
+To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The destinations and the shortlist for **Scenes** are in [`places.js`](../internal/valley/web/js/places.js). Each destination and preview has a WebP thumbnail captured from the viewer at `internal/valley/web/scenes/<id>.webp`. The browser loads the images as you browse. Expand **More landmarks** or **More views** below the featured cards to visit the remaining destinations.
 
 ## From Bright along Morses Creek Road
 
-Open the full Scenes menu (`/valley?debug`) and choose **Cobden Street**, **The avenue**, **Dunphys Hill**, **A valley through time** or **Taylors Bridge** under **Scenes → Landmarks** to see the public road at walking height. The first sign is above the cutting. The illustrated panel stands further along, beyond the crest.
+Choose **Scenes → Landmarks → Cobden Street** to see the road at walking height. Expand **More landmarks** for **The avenue**, **Dunphys Hill**, **A valley through time** and **Taylors Bridge**. The first sign is above the cutting. The illustrated panel stands further along, beyond the crest.
 
 The [roadside model](../internal/valley/web/js/roadside/route.js) adds the street trees, kerbs, signs, fences, overhead lines, orchard netting and bridge approaches. The public landscape is an interpretation of summer observations. Distances, species, dimensions, artwork and the shape of the cutting are estimates. The bridge taper and the bank profiles are visual corrections to the map. The model is unsuitable for navigation or measurements.
 
@@ -74,7 +74,7 @@ Fog pools over the valley floor. Where the creek bed holds water, a thinner laye
 
 ## Wildlife
 
-In the full menu (`/valley?debug`), open **Scenes → Animals** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
+Open **Scenes → Animals → Wildlife at your chosen time** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
 
 The animals and their locations are simulated. Kangaroos graze in 16 handpicked clearings and in additional [paddocks](../internal/valley/web/js/paddocks.js) identified from the map. Each new mob needs gently sloping grass near shelter and enough space to bound away clear of fences, roads, buildings and water. The same map gives the same territories on every visit.
 

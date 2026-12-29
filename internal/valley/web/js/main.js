@@ -61,6 +61,12 @@ function setupTabs(dialog) {
       select(tabs[(next + tabs.length) % tabs.length]);
     });
   }
+  // Opening a section at the bottom of a tab should reveal its contents.
+  for (const section of dialog.querySelectorAll('details')) {
+    section.addEventListener('toggle', () => {
+      if (dialog.open && section.open) section.scrollIntoView({ block: 'nearest' });
+    });
+  }
   return select;
 }
 
@@ -68,11 +74,6 @@ function setupHelp(explorer, touch) {
   const help = $('help');
   for (const list of help.querySelectorAll(touch ? '[data-mouse]' : '[data-touch]')) list.hidden = true;
   const answers = help.querySelectorAll('details');
-  for (const answer of answers) {
-    answer.addEventListener('toggle', () => {
-      if (answer.open) answer.scrollIntoView({ block: 'nearest' });
-    });
-  }
   const select = setupTabs(help);
   opens($('open-help'), help);
   $('open-help').addEventListener('click', () => {
@@ -579,11 +580,15 @@ async function boot() {
   };
   const debug = params.has('debug');
   const menu = sceneMenu(WEATHER_SCENES, debug);
-  $('habitats').hidden = !menu.habitats.length;
+  $('habitats').open = debug;
+  $('more-landmarks').hidden = !menu.moreLandmarks.length;
+  $('more-views').hidden = !menu.moreViews.length;
   $('place-list').classList.toggle('gallery', !debug);
   $('animal-list').classList.toggle('gallery', !debug);
   choices($('place-list'), menu.landmarks, visit, manifest.scenes);
+  choices($('more-place-list'), menu.moreLandmarks, visit, manifest.scenes);
   choices($('view-list'), menu.views, visit, manifest.scenes);
+  choices($('more-view-list'), menu.moreViews, visit, manifest.scenes);
   choices($('habitat-list'), menu.habitats, visit, manifest.scenes);
   choices($('animal-list'), menu.animals, startPreview, manifest.scenes);
   choices($('weather-list'), menu.weather, startPreview, manifest.scenes);

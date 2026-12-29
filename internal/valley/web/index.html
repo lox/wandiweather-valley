@@ -243,18 +243,18 @@ dialog a { color: #a8d5ff; }
 #help .hint { margin: 14px 0 0; color: var(--soft); font-size: 0.84rem; }
 #help .lift-tip { display: flex; align-items: center; gap: 12px; }
 .lift-tip svg { flex: none; width: 24px; color: var(--thermal); }
-#help details { border-top: 1px solid var(--line); }
+.tabbed details { border-top: 1px solid var(--line); }
 #help details:first-of-type { margin-top: 16px; }
-#help summary {
+.tabbed summary {
   display: flex; justify-content: space-between; align-items: center; min-height: 44px;
   font-size: 0.88rem; font-weight: 600; list-style: none; cursor: pointer;
 }
-#help summary::-webkit-details-marker { display: none; }
-#help summary::after {
+.tabbed summary::-webkit-details-marker { display: none; }
+.tabbed summary::after {
   content: ''; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0;
   margin: -3px 4px 0 12px; transform: rotate(45deg);
 }
-#help details[open] summary::after { transform: rotate(225deg); margin-top: 3px; }
+.tabbed details[open] summary::after { transform: rotate(225deg); margin-top: 3px; }
 #help details p:last-child { padding-bottom: 12px; }
 #help details:last-child { margin-bottom: -8px; }
 #help footer { padding: 16px var(--inset) 20px; border-top: 1px solid var(--line); }
@@ -280,11 +280,11 @@ dialog a { color: #a8d5ff; }
   #detail-choice { flex: 1 0 225px; }
 }
 /* Keep scene navigation and the saved view in reach as the lists scroll. */
-#places { width: 688px; max-width: calc(100vw - 24px); height: 41rem; }
+#places { width: 688px; max-width: calc(100vw - 24px); height: 44rem; }
 #places [role="tablist"] { gap: clamp(12px, 5vw, 32px); }
 #places [role="tabpanel"] { padding-block: 12px; }
 #animals-panel h3 { margin: 4px 0 6px; font-size: 0.9rem; }
-#habitats:not([hidden]) + h3 { margin-top: 16px; }
+#places details { margin-top: 10px; }
 #places .places { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; margin: 0 -6px; }
 #places .places button { display: flex; align-items: center; gap: 12px; padding: 5px 6px; height: 100%; }
 #places .places img { flex: none; width: 83px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--glass); }
@@ -563,17 +563,25 @@ dialog a { color: #a8d5ff; }
   </div>
   <section role="tabpanel" id="landmarks-panel" aria-labelledby="landmarks-tab">
     <ul class="places" id="place-list"></ul>
+    <details id="more-landmarks">
+      <summary>More landmarks</summary>
+      <ul class="places" id="more-place-list"></ul>
+    </details>
   </section>
   <section role="tabpanel" id="animals-panel" aria-labelledby="animals-tab" hidden>
-    <div id="habitats" hidden>
-      <h3>Wildlife at your chosen time</h3>
-      <ul class="places" id="habitat-list"></ul>
-    </div>
     <h3>Simulated encounters</h3>
     <ul class="places" id="animal-list"></ul>
+    <details id="habitats">
+      <summary>Wildlife at your chosen time</summary>
+      <ul class="places" id="habitat-list"></ul>
+    </details>
   </section>
   <section role="tabpanel" id="views-panel" aria-labelledby="views-tab" hidden>
     <ul class="places gallery" id="view-list"></ul>
+    <details id="more-views">
+      <summary>More views</summary>
+      <ul class="places" id="more-view-list"></ul>
+    </details>
   </section>
   <section role="tabpanel" id="weather-panel" aria-labelledby="weather-tab" hidden>
     <p>Choose a scene, then switch the weather on or off. Use <strong>Exit</strong> to return to your view.</p>
