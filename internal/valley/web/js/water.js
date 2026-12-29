@@ -10,18 +10,23 @@ import { SHADOW_GLSL } from './shadows.js';
 import { SKYVIEW_GLSL } from './sky.js';
 import { WIND_GLSL } from './trees.js';
 
+const BOW_ACROSS = 3.5, BOW_RATE = 7; // radians per metre across, radians per second downstream
+
 const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}
 in vec3 position;
 out vec3 vWorld; out vec4 vFlow; out float vBar;
 #ifdef WAVES
 in vec4 pointA, pointB, pointC, flowA, flowB, flowC;
+in vec2 bowGradient; // change in phase per metre east and south
 uniform sampler2D uCurrent, uPaintShape;
 uniform vec3 uCurrentGrid;
 uniform vec4 uPaintWindow[4];
 uniform float uTime;
 out vec3 vWave;
 
-float swell(vec2 uv) { return textureLod(uCurrent, uv, 0.0).b; }
+float swell(vec2 uv, float phase) {
+  return textureLod(uCurrent, uv, 0.0).b * (0.042 + 0.016 * sin(phase));
+}
 
 void main() {
   vec4 at = pointA * position.x + pointB * position.y + pointC * position.z;
@@ -35,11 +40,12 @@ void main() {
     float amount = close * smoothstep(0.025, 0.14, depth);
     // The bow stays attached. The smaller waves riding over it travel
     // downstream with the same clock as the ripples and foam, even on bends.
-    vec2 du = vec2(0.10 * uCurrentGrid.z, 0.0);
-    vWave.x = (swell(uv - du) - swell(uv + du)) * 5.0;
-    vWave.z = (swell(uv - du.yx) - swell(uv + du.yx)) * 5.0;
-    vWave.y = swell(uv);
-    vWave *= 0.042 + 0.016 * sin(3.5 * vFlow.x + 7.0 * (vFlow.y - uTime));
+    float phase = ${BOW_ACROSS} * vFlow.x + ${BOW_RATE.toFixed(1)} * (vFlow.y - uTime);
+    // Offset both wake strength and phase so reflections follow the moving crest.
+    vec2 du = vec2(0.10 * uCurrentGrid.z, 0.0), dp = 0.10 * bowGradient;
+    vWave.x = (swell(uv - du, phase - dp.x) - swell(uv + du, phase + dp.x)) * 5.0;
+    vWave.z = (swell(uv - du.yx, phase - dp.y) - swell(uv + du.yx, phase + dp.y)) * 5.0;
+    vWave.y = swell(uv, phase);
     // A few millimetres of travelling swell between rocks on fast runs.
     float wave = sin(5.1 * vFlow.x + 8.3 * (vFlow.y - uTime)) * sin(3.7 * vFlow.x - 4.4 * (vFlow.y - uTime));
     vWave.y += 0.014 * smoothstep(0.8, 2.2, vFlow.w) * wave;
@@ -321,6 +327,24 @@ function waveGrid(n) {
   return g;
 }
 
+// Across and arrival time interpolate linearly inside a survey triangle.
+// Solve for the phase gradient once per triangle, even on a mitred bend
+// where the two banks cover different distances in the same time.
+function bowGradient(data, index, i, out, k) {
+  const a = 7 * index[i], b = 7 * index[i + 1], c = 7 * index[i + 2];
+  const bx = data[b] - data[a], bz = data[b + 2] - data[a + 2];
+  const cx = data[c] - data[a], cz = data[c + 2] - data[a + 2];
+  const det = bx * cz - bz * cx;
+  if (Math.abs(det) < 1e-6) {
+    out[k] = out[k + 1] = 0;
+    return;
+  }
+  const ab = BOW_ACROSS * (data[b + 3] - data[a + 3]) + BOW_RATE * (data[b + 4] - data[a + 4]);
+  const ac = BOW_ACROSS * (data[c + 3] - data[a + 3]) + BOW_RATE * (data[c + 4] - data[a + 4]);
+  out[k] = (ab * cz - ac * bz) / det;
+  out[k + 1] = (ac * bx - ab * cx) / det;
+}
+
 function localWaves(mesh, data, bar, index) {
   const material = new THREE.RawShaderMaterial({
     ...waterMaterial(mesh.material.uniforms), defines: { WAVES: 1 },
@@ -354,7 +378,9 @@ function localWaves(mesh, data, bar, index) {
     const count = 2 * reaches.length;
     if (!buffer || count > buffer.count) {
       if (buffer) fine.geometry.dispose();
-      buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 2 * 24), 24).setUsage(THREE.DynamicDrawUsage);
+      const points = 3 * 8, stride = points + 2; // three points with flow, then the phase gradient
+      buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 2 * stride), stride).setUsage(THREE.DynamicDrawUsage);
+      fine.geometry.setAttribute('bowGradient', new THREE.InterleavedBufferAttribute(buffer, 2, points));
       for (const [k, name] of ['A', 'B', 'C'].entries()) {
         fine.geometry.setAttribute('point' + name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 8));
         fine.geometry.setAttribute('flow' + name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 8 + 4));
@@ -362,12 +388,16 @@ function localWaves(mesh, data, bar, index) {
     }
     let k = 0;
     for (const i of reaches) {
-      for (let j = i; j < i + 6; j++) {
-        const id = index[j], a = id * 7;
-        buffer.array.set(data.subarray(a, a + 3), k);
-        buffer.array[k + 3] = bar[id];
-        buffer.array.set(data.subarray(a + 3, a + 7), k + 4);
-        k += 8;
+      for (let j = i; j < i + 6; j += 3) {
+        for (let n = j; n < j + 3; n++) {
+          const id = index[n], a = id * 7;
+          buffer.array.set(data.subarray(a, a + 3), k);
+          buffer.array[k + 3] = bar[id];
+          buffer.array.set(data.subarray(a + 3, a + 7), k + 4);
+          k += 8;
+        }
+        bowGradient(data, index, j, buffer.array, k);
+        k += 2;
       }
     }
     fine.geometry.instanceCount = count;

@@ -237,6 +237,33 @@ test('even the cut bank has small inlets where there is no point bar', () => {
   assert.ok(Math.max(...widths) - Math.min(...widths) > 0.55, 'twenty metres of straight-cut edge looks like a canal');
 });
 
+function bendGradient(outer, inner) {
+  const data = Float32Array.from([
+    3, 20, 0,     3, 0, 2.2, 2,  -3, 20, 0,     -3, 0, 2.2, 2,
+    3, 20, outer, 3, 4, 2.2, 2,  -3, 20, inner, -3, 4, 2.2, 2,
+  ]);
+  const index = Uint32Array.from([0, 1, 2, 1, 3, 2]);
+  const river = waterMesh({ data, index, bar: new Float32Array(4) }, {}, {}, {});
+  river.refine([0]);
+  return river.children[0].geometry.getAttribute('bowGradient');
+}
+
+test('even in a uniform wake the bow wave tilts along both banks of a bend', () => {
+  // Four seconds between sections along both banks, but the outside
+  // bank runs ten metres to the inside bank's six. Both span 28 radians.
+  const gradient = bendGradient(10, 6);
+  for (const [triangle, length] of [[0, 10], [1, 6]]) {
+    assert.ok(Math.abs(gradient.getY(triangle) * length - 28) < 1e-5);
+    // The shared diagonal crosses six metres and advances four seconds.
+    assert.ok(Math.abs(6 * gradient.getX(triangle) + 10 * gradient.getY(triangle) - 49) < 1e-5);
+  }
+});
+
+test('a pinched bank leaves the static wake slope at the join', () => {
+  const gradient = bendGradient(8, 1e-9);
+  assert.deepEqual([gradient.getX(1), gradient.getY(1)], [0, 0]);
+});
+
 test('nearby wave geometry replaces each selected reach exactly once and leaves ponds intact', () => {
   const data = new Float32Array(9 * 7);
   for (let i = 0; i < 6; i++) data.set([i % 2 ? -3 : 3, 12 - (i >> 1), 8 * (i >> 1), i % 2 ? -3 : 3, 8 * (i >> 1), 3, 1], i * 7);
