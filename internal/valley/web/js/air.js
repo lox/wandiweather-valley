@@ -87,7 +87,10 @@ uniform vec3 uSunDir;
 float cloudBeam(vec3 start, float rise) {
   if (!hasLowCloud()) return 1.0;
   float depth = 0.0, ds = rise / 9.0;
-  vec3 d = uSunDir / max(uSunDir.y, 0.05);
+  // Match the sheet's horizontal limit near the horizon. Each step
+  // still climbs its full share of the remaining cloud.
+  vec2 slope = uSunDir.xz / max(uSunDir.y, 0.05);
+  vec3 d = vec3(slope.x, 1.0, slope.y);
   for (int k = 0; k < 9; k++) depth += cloudAt(start + d * (float(k) + 0.5) * ds, 0.0);
   // Part of the light a cloud stops still arrives, scattered but from the same way.
   depth *= ds * uCloudDrift.z / max(uSunDir.y, 0.15);

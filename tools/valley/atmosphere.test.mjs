@@ -239,6 +239,19 @@ test('visitor and distant wings trace the remaining cloud from the moving sail t
   }
 });
 
+test('a low Sun caps the horizontal reach but samples the full climb to cloud top', () => {
+  const viewer = noon();
+  const { vertexShader } = wing(null, undefined, viewer).material;
+  // At 1° the capped slant has only 35% of the true horizontal reach.
+  // Applying that factor to the rise too would miss the upper cloud.
+  for (const shader of [viewer.air.shade.fragmentShader, vertexShader]) {
+    assert.match(shader, /vec2 slope = uSunDir\.xz \/ max\(uSunDir\.y, 0\.05\)/);
+    assert.match(shader, /vec3 d = vec3\(slope\.x, 1\.0, slope\.y\)/);
+    assert.match(shader, /ds = rise \/ 9\.0/);
+    assert.match(shader, /k < 9; k\+\+\) depth \+= cloudAt\(start \+ d \* \(float\(k\) \+ 0\.5\) \* ds/);
+  }
+});
+
 test('cloud and contact shadows follow the same direct beam until the last cloud gaps close', () => {
   const air = atmosphere();
   const state = weather();
