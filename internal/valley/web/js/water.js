@@ -8,6 +8,11 @@ import { TREETOP_GLSL } from './ground.js';
 import { BED_GLSL } from './ribbons.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { SKYVIEW_GLSL } from './sky.js';
+import { CAUSTICS_GLSL } from './caustics.js';
+
+const params = new URLSearchParams(globalThis.location?.search);
+const caustics = params.get('caustics');
+const experiment = caustics === 'geometric' || caustics === 'neural';
 
 const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}
 in vec3 position;
@@ -57,6 +62,7 @@ void main() {
 }`;
 
 const FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${SHADOW_GLSL}${SKYVIEW_GLSL}${BED_GLSL}${TREETOP_GLSL}${HEIGHT_GLSL}
+${caustics === 'neural' ? CAUSTICS_GLSL : ''}
 in vec3 vWorld; in vec4 vFlow; in float vBar;
 #ifdef WAVES
 in vec3 vWave;
@@ -137,6 +143,20 @@ vec2 drop(vec2 p, float t) {
   return delta / max(radius, 0.01) * sin(95.0 * wave) * pulse * smoothstep(0.0, 0.09, age);
 }
 
+const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+vec2 ripples(vec2 p, float px) {
+  vec2 g = slope(p * vec2(2.4, 3.8)) + 0.81 * slope(turn * p * 7.3 + 0.41 * uTime) * turn;
+  return g + 0.86 * slope(p * vec2(14.7, 24.0) - uTime) * (1.0 - smoothstep(0.012, 0.08, px));
+}
+
+#ifdef FOCUS
+vec2 sunSlope(vec2 p, float px, mat2 amplitude) {
+  vec2 g = amplitude * ripples(p, px);
+  vec3 ray = refract(-uSunDir, normalize(vec3(g.x, 1.0, g.y)), 0.75);
+  return ray.xz / max(-ray.y, 0.1);
+}
+#endif
+
 void main() {
   float noise = dither(gl_FragCoord.xy, uFrame), eye = distance(uCamera, vWorld), arrived = vFlow.y - uTime;
   vec2 xz = vWorld.xz;
@@ -164,6 +184,9 @@ void main() {
   // space using the direction of increasing travel time on the ribbon.
   vec2 grad = vec2(dx.y, -dx.x) * dFdy(vFlow.x) - vec2(dy.y, -dy.x) * dFdx(vFlow.x);
   vec2 across = length(grad) > 1e-7 ? normalize(grad) * sign(dx.y * dy.x - dx.x * dy.y) : vec2(1.0, 0.0);
+  #ifdef FOCUS
+    mat2 flowStep = mat2(dFdx(vFlow.xy), dFdy(vFlow.xy));
+  #endif
   if (depth < 0.004 + 0.015 * noise) discard;
   float breeze = clamp(uWind.z * 0.07, 0.02, 0.6);
   // The short waves disappear first. Retain longer swells when a
@@ -191,9 +214,7 @@ void main() {
   float lane = 1.0 - smoothstep(0.12, 0.94, abs(p.x) / max(half_, 0.01));
   float fast = smoothstep(0.88, 2.15, speed) * lane;
   float strong = still ? 0.021 + 0.11 * breeze : 0.011 + 0.033 * speed / (0.72 + 1.8 * depth) + 0.021 * fast + 0.086 * wake;
-  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
-  vec2 g = slope(p * vec2(2.4, 3.8)) + 0.81 * slope(turn * p * 7.3 + 0.41 * uTime) * turn;
-  g += 0.86 * slope(p * vec2(14.7, 24.0) - uTime) * (1.0 - smoothstep(0.012, 0.08, px));
+  vec2 g = ripples(p, px);
   // Short, broken crests stand in front of a rock. Keep some ripples
   // independent of the distorted streamlines at the stagnation point.
   if (wake > 0.0) {
@@ -215,6 +236,9 @@ void main() {
 
   float open = ridgeSun(xz, 0.5) * cloudSun(vWorld);
   float sun = open > 0.001 ? open * nearSun(vWorld, vec3(0.0, 1.0, 0.0), eye, noise) : 0.0;
+  #ifdef WATER_SHADE
+    sun = 0.0;
+  #endif
 
   // Off screen, fall back to the actual sky and the silhouette of the
   // canopy and hills. Leave gaps in the crowns to catch slivers of sky.
@@ -260,8 +284,33 @@ void main() {
   vec3 path = exp(-murk * depth * (1.0 + 1.0 / max(-into.y, 0.4)));
   vec3 light = uSunLight / PI * max(0.0, uSunDir.y) * sun * 0.93 + skyLight(vec3(0.0, 1.0, 0.0)) * (1.0 - 0.55 * blocked);
   // Concentrate sunlight into fine moving seams over the pebbles.
+  #ifdef FOCUS
+  float net = 1.0;
+  mat2 surface = mat2(dx, dy);
+  if (sun > 0.0 && px < 0.10 && abs(determinant(surface)) > 1e-10) {
+    // Back-project the visible pebble through flat water. Hold local current
+    // and depth fixed across the same 5 mm stencil used in training.
+    vec3 flatRay = refract(-uSunDir, vec3(0.0, 1.0, 0.0), 0.75);
+    vec2 flatSlope = flatRay.xz / -flatRay.y;
+    mat2 flow = still ? mat2(1.0) : flowStep * inverse(surface);
+    mat2 amplitude = (still ? mat2(1.0) : mat2(across, along)) * (strong * fade);
+    vec2 source = p + flow * (bedAt - xz - depth * flatSlope);
+    vec2 centre = sunSlope(source, px, amplitude);
+    mat2 j = (depth / 0.005) * mat2(sunSlope(source + 0.005 * flow[0], px, amplitude) - centre,
+                                    sunSlope(source + 0.005 * flow[1], px, amplitude) - centre);
+    #ifdef NEURAL
+      float shift = depth * length(centre - flatSlope);
+      mat2 rows = transpose(j);
+      float gain = neuralGain(vec4(j[0].x + j[1].y, determinant(j), 100.0 * shift, length(rows[0]) + length(rows[1])));
+    #else
+      float gain = 1.0 / max(abs(determinant(mat2(1.0) + j)), 1.0 / 3.0);
+    #endif
+    net += sun * (clamp(gain, 0.25, 3.0) - 1.0) * (1.0 - smoothstep(0.015, 0.10, px));
+  }
+  #else
   float caustic = valueNoise(bedAt * 7.0 + g * 3.0 + 0.30 * uTime);
   float net = 1.0 + sun * (0.72 * (1.0 - smoothstep(0.0, 0.15, abs(caustic - 0.5))) - 0.16) * (1.0 - smoothstep(0.015, 0.10, px));
+  #endif
   vec3 under = (pool ? vec3(0.45, 0.6, 0.62) : stones) * light * path * net + cloudy * light * (1.0 - path);
 
   // Let the actual, already-lit geometry show through close to obstacles.
@@ -314,7 +363,7 @@ function waveGrid(n) {
 
 function localWaves(mesh, data, bar, index) {
   const material = new THREE.RawShaderMaterial({
-    ...waterMaterial(mesh.material.uniforms), defines: { WAVES: 1 },
+    ...waterMaterial(mesh.material.uniforms), defines: { ...mesh.material.defines, WAVES: 1 },
   });
   const fine = new THREE.Mesh(waveGrid(32), material);
   fine.visible = fine.frustumCulled = false;
@@ -370,6 +419,7 @@ function localWaves(mesh, data, bar, index) {
 
 function waterMaterial(uniforms) {
   return {
+    defines: { FOCUS: experiment, NEURAL: caustics === 'neural', WATER_SHADE: params.has('waterShade') },
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor, uniforms,
