@@ -241,7 +241,9 @@ Up close, [`sedge.js`](../internal/valley/web/js/sedge.js) builds individual arc
 
 [`water.js`](../internal/valley/web/js/water.js) traces nearby reflections on the previous frame’s air sampling grid, then reads the colour from the resolved image. When Auto changes detail, it keeps the previous colour and distance images until the creek has drawn, so reflections continue across the switch. Outside the frame, after a camera jump and at a distance, the water uses the sky, canopy heights and terrain instead. Falling rain adds rings at close range.
 
-The gusts that turn the leaves also ripple exposed water. Sheltered pools stay smoother, and faster water roughens the wake behind rocks. At the pub, [`rain.js`](../internal/valley/web/js/rain.js) uses nearby roof faces from the habitat index to stop rain at the verandah, even when the roof is out of view.
+The gusts that turn the leaves also ripple exposed water. In [Morses Creek](http://localhost:8081/valley?debug=creeklife), follow the reflection of a bright patch of sky beside a rock. The bow wave stays against the rock while smaller crests travel through it. The reflection should tilt as each crest passes, including on the inside of a bend.
+
+In [Thunderstorm](http://localhost:8081/valley?debug=storm), look along the pub verandah and walk out past the posts. [`rain.js`](../internal/valley/web/js/rain.js) checks each visible part of a streak against nearby roof faces, including the overhang beyond the walls. Look down until the roof leaves the frame. The space under the eaves should stay dry. Repeat at Low detail and check for a flickering fringe along the posts as you turn.
 
 Choose **Test weather** in the panel to jump to a viewpoint with simulated conditions. Click the effect at the bottom to switch it on and off at the same time of day. **Reset view** brings you back to the starting point. **Exit** or **F** restores your previous view and timeline. To open a scene directly, use `/valley?debug=rays` for sunbeams, or replace `rays` with `mist`, `fog`, `clouds`, `gold` or `rain`.
 
