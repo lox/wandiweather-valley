@@ -239,6 +239,23 @@ test('visitor and distant wings trace the remaining cloud from the moving sail t
   }
 });
 
+test('a descending dusk ray enters the deck from above and can graze past its top', () => {
+  const viewer = noon();
+  const { vertexShader } = wing(null, undefined, viewer).material;
+  // From 1 m above a 1050 m top, -0.5° crosses the curved layer, whereas
+  // a nearly level ray misses it. The view and the sail use the same chord.
+  for (const shader of [viewer.air.march.fragmentShader, vertexShader]) {
+    assert.match(shader, /y > top \? toShell\(y, up, top, false\) : 0\.0/);
+    assert.match(shader, /toShell\(y, up, base, false\)/);
+    assert.match(shader, /toShell\(y, up, top, true\)/);
+  }
+  assert.match(vertexShader, /if \(uSunDir\.y < 0\.0\)[^{]*\{[^}]*cloudSpan\(world\.y, uSunDir\.y\)/);
+  assert.match(vertexShader, /if \(span\.x < 0\.0\) return uHighDirect/);
+  assert.match(vertexShader, /cloudPoint\(world, uSunDir, span\.x \+ \(float\(k\) \+ 0\.5\) \* ds\)/);
+  assert.match(vertexShader, /beam = uHighDirect \* cloudTransmission\(depth \* ds \* uCloudDrift\.z\)/);
+  assert.match(vertexShader, /else \{\s+if \(world\.y >= top\) return uHighDirect;/);
+});
+
 test('a low Sun caps the horizontal reach but samples the full climb to cloud top', () => {
   const viewer = noon();
   const { vertexShader } = wing(null, undefined, viewer).material;

@@ -57,6 +57,27 @@ uniform vec4 uCloudDrift; // x, z the pattern has moved, extinction per metre, h
 uniform float uDirect; // direct beam through a gap in the clouds
 // x is a noise threshold. Clear sky sets it to 1, overcast to 0.20–0.22.
 bool hasLowCloud() { return uCloud.x < 0.98; }
+const float EARTH = ${EARTH_RADIUS.toFixed(1)};
+// Distance along a ray from height y to a shell at height top, both above the sea.
+float toShell(float y, float up, float top, bool far) {
+  float r = EARTH + y, b = r * up, c = (top - y) * (EARTH + top + r), k = b * b + c;
+  if (k < 0.0) return -1.0;
+  float s = sqrt(k);
+  return far ? -b + s : -b - s;
+}
+// For a ray starting inside or above the deck, the first cloudy segment
+// ends at the base or, on a grazing pass, back at the top.
+vec2 cloudSpan(float y, float up) {
+  float base = uCloud.y, top = base + uCloud.z;
+  float enter = y > top ? toShell(y, up, top, false) : 0.0;
+  float leave = toShell(y, up, base, false);
+  return vec2(enter, leave > 0.0 ? leave : toShell(y, up, top, true));
+}
+vec3 cloudPoint(vec3 start, vec3 dir, float t) {
+  vec3 p = start + dir * t;
+  p.y += t * t * (1.0 - dir.y * dir.y) / (2.0 * EARTH);
+  return p;
+}
 // Cloud in a cubic metre at world p, where y is height above the sea.
 float cloudAt(vec3 p, float detail) {
   float h = (p.y - uCloud.y) / uCloud.z;
@@ -84,6 +105,10 @@ float cloudAt(vec3 p, float detail) {
 // partway through the layer. Rise is the vertical distance left to cross.
 export const CLOUD_BEAM_GLSL = /* glsl */ `${CLOUD_GLSL}
 uniform vec3 uSunDir;
+// Part of the light a cloud stops still arrives, scattered but from the same way.
+float cloudTransmission(float depth) {
+  return 0.74 * exp(-depth) + 0.26 * exp(-0.22 * depth);
+}
 float cloudBeam(vec3 start, float rise) {
   if (!hasLowCloud()) return 1.0;
   float depth = 0.0, ds = rise / 9.0;
@@ -92,9 +117,8 @@ float cloudBeam(vec3 start, float rise) {
   vec2 slope = uSunDir.xz / max(uSunDir.y, 0.05);
   vec3 d = vec3(slope.x, 1.0, slope.y);
   for (int k = 0; k < 9; k++) depth += cloudAt(start + d * (float(k) + 0.5) * ds, 0.0);
-  // Part of the light a cloud stops still arrives, scattered but from the same way.
   depth *= ds * uCloudDrift.z / max(uSunDir.y, 0.15);
-  return 0.74 * exp(-depth) + 0.26 * exp(-0.22 * depth);
+  return cloudTransmission(depth);
 }
 `;
 
@@ -125,15 +149,7 @@ uniform vec3 uMistDrift; // metres east, up, south
 layout(location = 0) out vec4 oAir; // light added, share of the scene still seen
 layout(location = 1) out vec4 oWhere; // surface distance, inverse cloud distance, blocked sky and Sun
 ${CONTACT_GLSL}
-const float EARTH = ${EARTH_RADIUS.toFixed(1)};
 float hg(float c, float g) { return (1.0 - g * g) / (12.56637 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5)); }
-// Distance along a ray from height y to a shell at height top, both above the sea.
-float toShell(float y, float up, float top, bool far) {
-  float r = EARTH + y, b = r * up, c = (top - y) * (EARTH + top + r), k = b * b + c;
-  if (k < 0.0) return -1.0;
-  float s = sqrt(k);
-  return far ? -b + s : -b - s;
-}
 float shaded(vec3 p) {
   vec2 s = textureLod(uShadowTop, (p.xz - vec2(-30720.0, -29720.0)) / 61440.0, 0.0).rg;
   float w = 22.0 + 0.0055 * s.y;
@@ -192,8 +208,7 @@ void main() {
   if (hasLowCloud()) {
     float t0, t1;
     if (y0 < base) { t0 = toShell(y0, up, base, true); t1 = toShell(y0, up, top, true); if (up < 0.0 && toShell(y0, up, 0.0, false) > 0.0) t0 = -1.0; }
-    else if (y0 > top) { t0 = toShell(y0, up, top, false); t1 = toShell(y0, up, base, false); if (t1 < 0.0) t1 = toShell(y0, up, top, true); }
-    else { t0 = 0.0; float a = toShell(y0, up, base, false); t1 = a > 0.0 ? a : toShell(y0, up, top, true); }
+    else { vec2 span = cloudSpan(y0, up); t0 = span.x; t1 = span.y; }
     if (t0 >= 0.0 && t0 < min(reach, 52000.0) && t1 > t0) {
       t1 = min(min(t1, reach), t0 + 16000.0);
       float n = clamp((t1 - t0) / (uCloud.z * 0.055), 10.0, uSteps), ds = (t1 - t0) / n, seenAt = 0.0, seen = 0.0;
@@ -204,7 +219,7 @@ void main() {
       vec3 skyUp = greyed(skyLight(vec3(0.0, 1.0, 0.0))), skyDown = greyed(skyLight(vec3(0.0, -1.0, 0.0)));
       for (float k = 0.0; k < n; k++) {
         float t = t0 + (k + noise) * ds;
-        vec3 p = vec3(uCamera.x, 0.0, uCamera.z) + d * t; p.y = y0 + up * t + t * t * (1.0 - up * up) / (2.0 * EARTH);
+        vec3 p = cloudPoint(uCamera, d, t);
         float s = cloudAt(p, 1.0 - smoothstep(9000.0, 24000.0, t));
         if (s <= 0.0) continue;
         s *= uCloudDrift.z;
