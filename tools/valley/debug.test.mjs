@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { address } from '../../internal/valley/web/js/saved-place.js';
 import { FrameStats, WEATHER_SCENES, WeatherPreview } from '../../internal/valley/web/js/debug.js';
 import { Kangaroos } from '../../internal/valley/web/js/kangaroos.js';
 import { Ephemeris } from '../../internal/valley/web/js/ephemeris.js';
@@ -61,7 +62,7 @@ test('GPU samples wait for completion, skip invalid timings and release the quer
 
 function preview() {
   const viewer = {
-    camera: { position: vec3(1, 400, 2) }, clearance: 12, yaw: Math.PI / 2, pitch: 0,
+    camera: { position: vec3(1, 400, 2) }, dem: { at: () => 388 }, clearance: 12, yaw: Math.PI / 2, pitch: 0,
     sky: { ephemeris: new Ephemeris(-36.78, 146.98) },
     air: { cloud: { uCloudDrift: { value: vec4(50, 60, 0, 0) } }, mistDrift: { value: vec3(7, 8, 9) } },
     post: {}, setSeason(ms) { this.season = ms; }, setWeather(state) { this.weather = state; },
@@ -150,6 +151,57 @@ test('close wildlife views restore the normal lens on scene changes and exit', (
   assert.ok(p.viewer.camera.fov < 40);
   p.stop();
   assert.equal(p.viewer.camera.fov, 62);
+});
+
+test('a destination trip starts at the current preview camera with the normal lens', () => {
+  const p = preview();
+  p.viewer.camera.fov = 62;
+  const bird = WEATHER_SCENES.find(s => s.id === 'birds');
+  p.start(bird);
+  p.viewer.camera.position.set(-170, 391, -665); // Moved since opening the portrait.
+  const origin = p.stop({ keepPosition: true });
+  assert.equal(address(origin), '#-170,665,3,90,0,fly');
+  assert.equal(p.explorer.view, bird.view, 'no jump back before planning the route');
+  assert.equal(p.viewer.camera.fov, 62);
+  assert.equal(p.viewer.post.reset, true);
+  assert.equal(p.viewer.portrait, null);
+  assert.equal(p.scene, null);
+});
+
+test('leaving Glide before the next frame restores the pilot altitude and address', () => {
+  const p = preview();
+  p.explorer.mode = 'fly';
+  p.viewer.clearance = 35; // Last rendered chase frame.
+  p.viewer.camera.position.set(10, 395, 20);
+  p.start(WEATHER_SCENES[0]);
+  p.start(WEATHER_SCENES[1]);
+  const place = p.stop();
+  assert.deepEqual(p.explorer.view, [10, 20, 7, 90, 0]);
+  assert.equal(address(place), '#10,-20,7,90,0');
+});
+
+test('launching from a preview immediately shares the low launch point as Fly', () => {
+  const p = preview();
+  p.start(WEATHER_SCENES[0]);
+  p.viewer.camera.position.set(-129, 390.25, -616);
+  p.explorer.mode = 'glide';
+  const place = p.stop();
+  assert.equal(address(place), '#-129,616,2.3,90,0,fly');
+  assert.equal(p.explorer.mode, 'glide');
+});
+
+test('launching from a close-up restores the normal lens without moving the pilot', () => {
+  const p = preview();
+  p.viewer.camera.fov = 62;
+  const scene = WEATHER_SCENES.find(s => s.id === 'rosella');
+  p.start(scene);
+  p.explorer.mode = 'glide';
+  p.stop();
+  assert.equal(p.scene, null);
+  assert.equal(p.viewer.portrait, null);
+  assert.equal(p.viewer.camera.fov, 62);
+  assert.equal(p.explorer.mode, 'glide');
+  assert.deepEqual(p.explorer.view, scene.view);
 });
 
 test('resetting the wildlife demo restores animals that already took flight', () => {
