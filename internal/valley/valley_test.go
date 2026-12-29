@@ -106,7 +106,7 @@ func TestPageLoads(t *testing.T) {
 		t.Fatal("the page has no manifest")
 	}
 	var manifest map[string]any
-	var model struct{ Files, Audio map[string]string }
+	var model struct{ Files, Audio, Scenes map[string]string }
 	if err := json.Unmarshal([]byte(data[1]), &manifest); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,16 @@ func TestPageLoads(t *testing.T) {
 		}
 		seen["audio/"+name] = true
 	}
+	for name, address := range model.Scenes {
+		want, err := embedded.ReadFile("web/scenes/" + name)
+		got := kept(t, address)
+		if err != nil || !bytes.Equal(got.Body.Bytes(), want) || got.Header().Get("Content-Type") != "image/webp" {
+			t.Errorf("%s does not serve the scene thumbnail %s", address, name)
+		}
+		seen["scenes/"+name] = true
+	}
 	delete(manifest, "files")
+	delete(manifest, "scenes")
 	rest, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +169,7 @@ func TestPageLoads(t *testing.T) {
 func TestRelease(t *testing.T) {
 	release := func(changed string) map[string]string {
 		files := fstest.MapFS{"web/model/manifest.json": {Data: []byte("{}")}}
-		for _, name := range []string{"index.html", "js/main.js", "js/worker.js", "model/moon.webp", "model/trees/0-0.bin.gz", "audio/creek.mp3"} {
+		for _, name := range []string{"index.html", "js/main.js", "js/worker.js", "model/moon.webp", "model/trees/0-0.bin.gz", "audio/creek.mp3", "scenes/pub.webp", "scenes/bridge.webp"} {
 			files["web/"+name] = &fstest.MapFile{Data: []byte(name)}
 			if name == changed {
 				files["web/"+name].Data = []byte("changed")
@@ -178,6 +187,7 @@ func TestRelease(t *testing.T) {
 		{"js/worker.js", []string{"web/js/main.js", "web/js/worker.js"}},
 		{"model/moon.webp", []string{"web/model/moon.webp"}},
 		{"audio/creek.mp3", []string{"web/audio/creek.mp3"}},
+		{"scenes/pub.webp", []string{"web/scenes/pub.webp"}},
 	} {
 		var fetched []string
 		for address, name := range release(tt.changed) {
@@ -216,6 +226,7 @@ func TestOtherAddresses(t *testing.T) {
 	for _, target := range []string{
 		"/valley/000000000000/js/main.js", // another build's scripts
 		"/valley/000000000000/model/signs.webp",
+		"/valley/000000000000/scenes/pub.webp",
 		current + "/js/missing.js",
 		current + "/js",
 		current + "/index.html", // the unrendered template

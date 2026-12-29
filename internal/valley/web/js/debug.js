@@ -1,3 +1,4 @@
+import { cameraPlace } from './saved-place.js';
 import { Weather } from './weather.js';
 
 // Only active while the debug panel is visible. Keep a single timer query in
@@ -92,7 +93,12 @@ export const WEATHER_SCENES = [
   { id: 'wind', name: 'Summer gusts', place: 'Among the gums', at: '14:00', view: [-1820, -2210, 1.6, 90, -10], cloud: 18, temp: 29, dewpoint: 11, wind: 19, gust: 41, off: { wind: [0, 0], speed: 0, gust: 0 } },
   { id: 'storm', name: 'Thunderstorm', place: 'Wandi Pub verandah', at: '16:00', view: [249, -187, 1.7, 175, -6], cloud: 100, dewpoint: 11.5, rain: 13, storm: true, off: { rain: 0, storm: false } },
   { id: 'night', name: 'Evening shower', place: 'Morses Creek', at: '21:55', view: [-136, -611, 1.7, 276, -17], cloud: 48, temp: 21, dewpoint: 17, rain: 0.55, off: { rain: 0 } },
-].map(({ at, ...scene }) => ({ ...scene, time: `2026-12-27T${at}:00+11:00` }));
+].map(({ at, ...scene }) => ({ ...scene, animal: scene.off.wildlife === false, time: `2026-12-27T${at}:00+11:00` }));
+
+export function requestedScene(params) {
+  const find = id => WEATHER_SCENES.find(scene => scene.id === id);
+  return find(params.get('scene')) ?? find(params.get('debug'));
+}
 
 export class WeatherPreview {
   constructor(viewer, explorer) {
@@ -101,16 +107,14 @@ export class WeatherPreview {
     this.scene = null;
   }
 
-  start(scene) {
+  start(scene, arrival) {
     const { viewer, explorer } = this;
     const { cloud, mistDrift } = viewer.air;
     if (!this.scene) {
-      const { x, z } = viewer.camera.position;
-      const degrees = 180 / Math.PI;
       this.saved = {
         live: viewer.wildlife?.snapshot?.(),
         fov: viewer.camera.fov,
-        view: [x, z, viewer.clearance, viewer.yaw * degrees, viewer.pitch * degrees], mode: explorer.mode,
+        place: cameraPlace(viewer, explorer.mode, arrival),
         cloud: cloud.uCloudDrift.value.clone(), mist: mistDrift.value.clone(),
       };
     }
@@ -122,7 +126,7 @@ export class WeatherPreview {
     });
     // Even a weather-only viewpoint can unload the visitor's roost. Give
     // it fresh, unstaged animals. Wildlife portraits reset in resetView().
-    if (this.saved.live && scene.off.wildlife !== false) viewer.wildlife.reset();
+    if (this.saved.live && !scene.animal) viewer.wildlife.reset();
     this.scene = scene;
     this.resize();
     this.enabled = true;
@@ -149,7 +153,7 @@ export class WeatherPreview {
   resetView() {
     const { cloud, mistDrift } = this.viewer.air;
     this.viewer.portrait = this.scene.bird ?? null;
-    if (this.scene.off.wildlife === false) {
+    if (this.scene.animal) {
       // Show the pouch on the first frame, including with reduced motion.
       const { wildlife } = this.viewer;
       const family = this.scene.id === 'joey';
@@ -182,15 +186,20 @@ export class WeatherPreview {
   }
 
   // The regular timeline supplies the time, season and weather again on exit.
-  stop() {
-    const { view, mode, cloud, mist, fov } = this.saved;
+  stop({ keepPosition = false } = {}) {
+    const { place, cloud, mist, fov } = this.saved;
     this.viewer.portrait = null;
     if (this.saved.live) Object.assign(this.viewer.wildlife, this.saved.live);
     this.saved = null;
     this.viewer.camera.fov = fov;
     this.viewer.air.cloud.uCloudDrift.value.copy(cloud);
     this.viewer.air.mistDrift.value.copy(mist);
-    this.explorer.jump(view, mode);
     this.scene = null;
+    this.viewer.post.reset = true; // Drop the preview lens and weather history.
+    // A launch reopens in Fly. A trip starts where the visitor is looking.
+    if (this.explorer.mode === 'glide') return cameraPlace(this.viewer, 'fly');
+    if (keepPosition) return cameraPlace(this.viewer, this.explorer.mode);
+    this.explorer.jump(place.view, place.mode);
+    return place;
   }
 }

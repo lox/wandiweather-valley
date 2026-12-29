@@ -38,11 +38,11 @@ The places people visit are built by hand to match photos of them. [`landmarks.j
 - [`signs.py`](../tools/valley/signs.py) draws the lettering in open fonts. Where a photo shows a sign but not what it says, the words are grey lines.
 - The photos are not in the repository, because other people hold the rights to them.
 
-To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The Places menu and its standing spots are in [`places.js`](../internal/valley/web/js/places.js).
+To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The destinations and the shortlist for **Scenes** are in [`places.js`](../internal/valley/web/js/places.js). Each destination and preview has a WebP thumbnail captured from the viewer at `internal/valley/web/scenes/<id>.webp`. The browser loads the images as you browse. Expand **More landmarks** or **More views** below the featured cards to visit the remaining destinations.
 
 ## From Bright along Morses Creek Road
 
-Choose **Cobden Street**, **The avenue**, **Dunphys Hill**, **A valley through time** or **Taylors Bridge** in the places list to see the public road at walking height. The first sign is above the cutting. The illustrated panel stands further along, beyond the crest.
+Choose **Scenes → Landmarks → Cobden Street** to see the road at walking height. Expand **More landmarks** for **The avenue**, **Dunphys Hill**, **A valley through time** and **Taylors Bridge**. The first sign is above the cutting. The illustrated panel stands further along, beyond the crest.
 
 The [roadside model](../internal/valley/web/js/roadside/route.js) adds the street trees, kerbs, signs, fences, overhead lines, orchard netting and bridge approaches. The public landscape is an interpretation of summer observations. Distances, species, dimensions, artwork and the shape of the cutting are estimates. The bridge taper and the bank profiles are visual corrections to the map. The model is unsuitable for navigation or measurements.
 
@@ -74,25 +74,25 @@ Fog pools over the valley floor. Where the creek bed holds water, a thinner laye
 
 ## Wildlife
 
-Open **Places** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
+Open **Scenes → Animals → Wildlife at your chosen time** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
 
 The animals and their locations are simulated. Kangaroos graze in 16 handpicked clearings and in additional [paddocks](../internal/valley/web/js/paddocks.js) identified from the map. Each new mob needs gently sloping grass near shelter and enough space to bound away clear of fences, roads, buildings and water. The same map gives the same territories on every visit.
 
-Press **F** and choose **Test weather** to try these views. **Reset view** brings the animals back. **Exit** restores your camera and time of day.
+Choose **Scenes → Animals → Simulated encounters** for six featured encounters at preset times. The links below open all eleven wildlife previews. **Reset view** brings the animals back. **Exit** restores your camera and time of day.
 
 | Scene | What to watch for |
 |---|---|
-| [Kookaburra](http://localhost:8081/valley?debug=birds) | Turn sound on and wait for the bird to call. Its bill follows the notes. Look for the blue wing tips and the claws gripping the sloping branch. |
-| [Crimson rosella](http://localhost:8081/valley?debug=rosella) | Look for the blue cheek patches, scalloped back and long tail. |
-| [Flock takeoff](http://localhost:8081/valley?debug=flock) | After a short pause, 30 white cockatoos lift from the trees and pasture. Listen for the lead bird as the flock crosses the clearing and banks back to land. |
-| [Sulphur-crested cockatoo](http://localhost:8081/valley?debug=sulphur) | Watch the yellow crest unfold and fold back down. |
-| [Gang-gang cockatoo](http://localhost:8081/valley?debug=ganggang) | Look for the male’s red head and curled crest. His mate has a grey head. |
-| [Galah](http://localhost:8081/valley?debug=galah) | Find the pink lookout on the branch and the rest of the flock feeding in the short grass. |
-| [Yellow-tailed black cockatoo](http://localhost:8081/valley?debug=yellowtail) | Look for the yellow cheek patch and long tail panels. |
-| [Morses Creek](http://localhost:8081/valley?debug=creeklife) | Watch for dragonflies over the pools and a pair of swallows banking along the creek. Fallen leaves drift with the current around rocks and sticks. |
-| [Kangaroos](http://localhost:8081/valley?debug=roos) | Watch a grazer brace on both hands and its tail, then swing both feet forward. Walk closer to see the mob bound away. |
-| [Eastern grey](http://localhost:8081/valley?debug=portrait) | Watch the lookout turn its ears and head before it returns to grazing. |
-| [Pouch joey](http://localhost:8081/valley?debug=joey) | Look below the mother's hands for the joey. It ducks back into the pouch as she leans down. |
+| [Kookaburra](https://wandiweather.com/valley?scene=birds) | Turn sound on and wait for the bird to call. Its bill follows the notes. Look for the blue wing tips and the claws gripping the sloping branch. |
+| [Crimson rosella](https://wandiweather.com/valley?scene=rosella) | Look for the blue cheek patches, scalloped back and long tail. |
+| [Flock takeoff](https://wandiweather.com/valley?scene=flock) | After a short pause, 30 white cockatoos lift from the trees and pasture. Listen for the lead bird as the flock crosses the clearing and banks back to land. |
+| [Sulphur-crested cockatoo](https://wandiweather.com/valley?scene=sulphur) | Watch the yellow crest unfold and fold back down. |
+| [Gang-gang cockatoo](https://wandiweather.com/valley?scene=ganggang) | Look for the male’s red head and curled crest. His mate has a grey head. |
+| [Galah](https://wandiweather.com/valley?scene=galah) | Find the pink lookout on the branch and the rest of the flock feeding in the short grass. |
+| [Yellow-tailed black cockatoo](https://wandiweather.com/valley?scene=yellowtail) | Look for the yellow cheek patch and long tail panels. |
+| [Morses Creek](https://wandiweather.com/valley?scene=creeklife) | Watch for dragonflies over the pools and a pair of swallows banking along the creek. Fallen leaves drift with the current around rocks and sticks. |
+| [Kangaroos](https://wandiweather.com/valley?scene=roos) | Watch a grazer brace on both hands and its tail, then swing both feet forward. Walk closer to see the mob bound away. |
+| [Eastern grey](https://wandiweather.com/valley?scene=portrait) | Watch the lookout turn its ears and head before it returns to grazing. |
+| [Pouch joey](https://wandiweather.com/valley?scene=joey) | Look below the mother's hands for the joey. It ducks back into the pouch as she leans down. |
 
 [Wildlife](../internal/valley/web/js/wildlife.js) runs on elapsed time, so speeding up the forecast keeps the animals moving at their usual pace. The viewer shares meshes across the flock and mob, adjusting detail to each animal's size on screen. Close to a mob it adds fine guard hairs and a moving shadow on the grass and soil. The grass parts under the animals as they shift their weight. The animal portraits soften the background while the animal is in view. The forest shadow maps can stay cached as the animals move. Reduced motion keeps the perched birds and grazing mobs still and skips the swallows, insects and falling leaves.
 
@@ -104,14 +104,14 @@ Your first visit starts silent. Tap **Sound on** when the valley opens or use th
 
 The 28 [sound files](VALLEY-SOUNDS.md) total about 3.0 MB. They load on demand and each has its own cache address. Hiding the tab suspends playback. Switching sound off cancels outstanding downloads and closes the audio context.
 
-Try these scenes with headphones. Open **Test weather** in the debug panel to switch scenes. **Exit** restores your previous view and weather.
+Try these scenes with headphones. Choose **Creek mist** or **Thunderstorm** under **Scenes → Weather**. Use the links below for **Summer gusts** and **Evening shower**. **Exit** restores your previous view and weather.
 
 | Scene | What to listen for |
 |---|---|
-| [Morses Creek at dawn](http://localhost:8081/valley?debug=mist) | Face across the creek, turn around, then follow the faster water. Listen for a bird calling from a nearby gum. |
-| [Summer gusts](http://localhost:8081/valley?debug=wind) | Switch the wind off and listen for cicadas in the gaps. Fly above the trees to leave the insects behind. |
-| [Wandi Pub in a storm](http://localhost:8081/valley?debug=storm) | Walk out from under the verandah. The roof drumming recedes and the open rain brightens. |
-| [Evening shower](http://localhost:8081/valley?debug=night) | Listen for banjo frogs along the wet bank and crickets after dark. |
+| [Morses Creek at dawn](https://wandiweather.com/valley?scene=mist) | Face across the creek, turn around, then follow the faster water. Listen for a bird calling from a nearby gum. |
+| [Summer gusts](https://wandiweather.com/valley?scene=wind) | Switch the wind off and listen for cicadas in the gaps. Fly above the trees to leave the insects behind. |
+| [Wandi Pub in a storm](https://wandiweather.com/valley?scene=storm) | Walk out from under the verandah. The roof drumming recedes and the open rain brightens. |
+| [Evening shower](https://wandiweather.com/valley?scene=night) | Listen for banjo frogs along the wet bank and crickets after dark. |
 
 [`habitat.js`](../internal/valley/web/js/habitat.js) samples mapped water, tree crowns and roofs around the eye. It sums short stretches of creek by length, width, speed and distance. The quiet water and whitewater can come from different directions on a bend. [`soundscape.js`](../internal/valley/web/js/soundscape.js) follows the moving gust pattern used to bend the trees. It estimates shelter and muffles sounds behind intervening terrain. Wildlife follows the selected Sun and season, the weather and the habitat. The live feed currently reports rain without identifying thunderstorms, so you’ll hear thunder only in the storm preview.
 
@@ -119,7 +119,7 @@ Try these scenes with headphones. Open **Test weather** in the debug panel to sw
 
 ## Gliding
 
-For a running launch, choose **Places → Mystic launch**. In **Walk**, hold **Shift + W** to run downhill, then tap **Space** to raise the wing. The pilot keeps running as the wing fills. A headwind helps. If the slope is too gentle or a tailwind leaves you short of airspeed, you stay on foot. Press **S** during the run to cancel.
+For a running launch, choose **Scenes → Views → Mystic launch**. In **Walk**, hold **Shift + W** to run downhill, then tap **Space** to raise the wing. The pilot keeps running as the wing fills. A headwind helps. If the slope is too gentle or a tailwind leaves you short of airspeed, you stay on foot. Press **S** during the run to cancel.
 
 For an assisted start anywhere, choose **Glide** beside **Walk** and **Fly**. The wing opens facing the same way. On foot or among trees, you rise to 45 m above the ground or higher to clear the canopy. In open air, you keep your altitude.
 
@@ -221,7 +221,9 @@ The page needs WebGL2 with float render targets, and a real GPU. It picks its ow
 
 **Tour** leaves the opening view above Mystic straight away. If you start within 10 m of a stop, the flight heads for the next one and returns to your starting stop on the next lap. From elsewhere, it heads for the first stop. The route skips viewpoints hidden in cloud. Press **Tour** again to stop.
 
-Under **Places → Secret place**, choose **Save this view** to remember one camera position, direction and walking or flying mode. **Visit** returns to it in the current weather. The bookmark stays in this browser for this site, including the port. If two tabs try to change it at once, the first save wins and the other tab shows the updated bookmark. Clearing site data removes it. The address still includes the current viewpoint, so take care when sharing a link.
+Open **Scenes → Seasons** to change the foliage, paddocks and sunlight at your current viewpoint. The time strip keeps its weather and time of day. Choose **Today** to return to the calendar date. Simulated encounters, weather previews and Sunny practice use their own dates and restore your chosen season on exit.
+
+Under **Scenes → Secret place**, choose **Save this view** to remember one camera position, direction and walking or flying mode. In a preview, **Save position** remembers the same details. **Visit** returns to that spot with the normal lens and current weather. To revisit a simulated encounter, copy the preview link. The bookmark stays in this browser for this site, including the port. If two tabs try to change it at once, the first save wins and the other tab shows the updated bookmark. Clearing site data removes it. Preview links omit your previous camera position. Choosing a destination during a preview starts the trip from your current viewpoint with the usual lens and weather. Starting a tour or launching the paraglider also ends the preview. Ordinary valley links still include the current viewpoint, so take care when sharing one.
 
 Open **? → Help & settings** for the controls for your current mode. Switching guide tabs leaves your movement mode unchanged. Choose **Graphics detail** below the guide, or leave it on **Auto**. The **About** tab lists the data sources.
 
@@ -233,9 +235,9 @@ Press **F** to toggle the performance panel, or open `/valley?debug` to start wi
 
 [`contact.js`](../internal/valley/web/js/contact.js) estimates how much skylight nearby surfaces block and traces the first half metre towards the Sun. It uses the depth of visible objects, so objects outside the frame cannot contribute. The effect fades out between 40 and 80 metres. The existing air pass samples these shadows, applies them to surfaces before adding haze and fog, and leaves the final smoothing to temporal antialiasing.
 
-Try a [sunny paddock approach](http://localhost:8081/valley?paraglide=practice#-143,3851,7.5,330,-7). Watch the gap close between the pilot and the shadow on the grass. Press V to look down from the harness. The fabric lets some light through, and the shadow softens with distance and fades between 55 and 120 metres above the ground.
+Try a [sunny paddock approach](https://wandiweather.com/valley?paraglide=practice#-143,3851,7.5,330,-7). Watch the gap close between the pilot and the shadow on the grass. Press V to look down from the harness. The fabric lets some light through, and the shadow softens with distance and fades between 55 and 120 metres above the ground.
 
-[`shadows.js`](../internal/valley/web/js/shadows.js) projects the animated wing, lines and pilot along the Sun’s rays using the same projection code as the kangaroos. One extra draw fills a separate 512 × 512 depth map (256 × 256 on touch screens) so both can cast at once. On terrain the air pass keeps the stronger shadow where contact and cast shadows overlap. [`trees.js`](../internal/valley/web/js/trees.js) and [`meadow.js`](../internal/valley/web/js/meadow.js) apply the cast shadow to sunlight before adding skylight and any lamp light. In the [kangaroo paddock](http://localhost:8081/valley?debug=roos), look for cooler grass in the shadow of each animal.
+[`shadows.js`](../internal/valley/web/js/shadows.js) projects the animated wing, lines and pilot along the Sun’s rays using the same projection code as the kangaroos. One extra draw fills a separate 512 × 512 depth map (256 × 256 on touch screens) so both can cast at once. On terrain the air pass keeps the stronger shadow where contact and cast shadows overlap. [`trees.js`](../internal/valley/web/js/trees.js) and [`meadow.js`](../internal/valley/web/js/meadow.js) apply the cast shadow to sunlight before adding skylight and any lamp light. In the [kangaroo paddock](https://wandiweather.com/valley?scene=roos), look for cooler grass in the shadow of each animal.
 
 On final approach, watch both edges of the canopy shadow as it crosses the grass. [`post.js`](../internal/valley/web/js/post.js) keeps each patch of ground aligned with its previous position and remembers how much light the shadow blocked there. Where that amount changes, the new frame gets more weight. The grass behind the trailing edge should brighten as the wing moves on.
 
@@ -255,7 +257,7 @@ The model grows the limbs and bark of each gum from a small set of tree shapes. 
 
 Most of the windsock paddock maps to soil. On soil, the same pattern guides the height of the grass and the colour between tufts. Open `/valley?paraglide=landing` and watch the patches pass under the pilot as the broad field markings fade. Press **R** to repeat and **V** to check the view from the harness.
 
-Choose **Places → Chinese Swing Bridge** and walk towards the red gate. The gravel should continue up the ramp. Look down the deck: the wire grip should fade into the timber before the individual boards disappear. In rain, look for a break in the sheen at each joint.
+Choose **Scenes → Landmarks → Chinese Swing Bridge** and walk towards the red gate. The gravel should continue up the ramp. Look down the deck: the wire grip should fade into the timber before the individual boards disappear. In rain, look for a break in the sheen at each joint.
 
 [`creekbank.js`](../internal/valley/web/js/creekbank.js) samples the land cover, canopy and slope behind each bank independently. Along flowing streams, these samples and the width and fall of the channel guide the mix of sedges, ferns and blackberry thickets. On sunny lowland banks the canes can spread uphill through scrub. Some broadleaf trees by the water grow weeping crowns. These species are visual estimates. The trees keep their mapped positions and heights.
 
@@ -265,11 +267,11 @@ Up close, [`sedge.js`](../internal/valley/web/js/sedge.js) builds individual arc
 
 [`water.js`](../internal/valley/web/js/water.js) traces nearby reflections on the previous frame’s air sampling grid, then reads the colour from the resolved image. When Auto changes detail, it keeps the previous colour and distance images until the creek has drawn, so reflections continue across the switch. Outside the frame, after a camera jump and at a distance, the water uses the sky, canopy heights and terrain instead. Falling rain adds rings at close range.
 
-The gusts that turn the leaves also ripple exposed water. In [Morses Creek](http://localhost:8081/valley?debug=creeklife), follow the reflection of a bright patch of sky beside a rock. The bow wave stays against the rock while smaller crests travel through it. The reflection should tilt as each crest passes, including on the inside of a bend.
+The gusts that turn the leaves also ripple exposed water. In [Morses Creek](https://wandiweather.com/valley?scene=creeklife), follow the reflection of a bright patch of sky beside a rock. The bow wave stays against the rock while smaller crests travel through it. The reflection should tilt as each crest passes, including on the inside of a bend.
 
-In [Thunderstorm](http://localhost:8081/valley?debug=storm), look along the pub verandah and walk out past the posts. [`rain.js`](../internal/valley/web/js/rain.js) advances each drop by the distance it travels during the frame, so a change of wind turns the streaks without jumping them across the view. It projects nearby roof faces along the rain’s path, including the overhang beyond the walls. Wind can carry rain in under the windward eave and leave a dry strip beyond the opposite edge. Look down until the roof leaves the frame. The shelter should stay in place. Repeat at Low detail and check for a flickering fringe along the posts as you turn.
+In [Thunderstorm](https://wandiweather.com/valley?scene=storm), look along the pub verandah and walk out past the posts. [`rain.js`](../internal/valley/web/js/rain.js) advances each drop by the distance it travels during the frame, so a change of wind turns the streaks without jumping them across the view. It projects nearby roof faces along the rain’s path, including the overhang beyond the walls. Wind can carry rain in under the windward eave and leave a dry strip beyond the opposite edge. Look down until the roof leaves the frame. The shelter should stay in place. Repeat at Low detail and check for a flickering fringe along the posts as you turn.
 
-Choose **Test weather** in the panel to jump to a viewpoint with simulated conditions. Click the effect at the bottom to switch it on and off at the same time of day. **Reset view** brings you back to the starting point. **Exit** or **F** restores your previous view and timeline. To open a scene directly, use `/valley?debug=rays` for sunbeams, or replace `rays` with `mist`, `fog`, `clouds`, `gold` or `rain`.
+Open **Scenes → Weather** to try simulated conditions at a preset time and place. Open `/valley?debug` for the full list of landmarks, habitats, views, animals and weather. Click the effect at the bottom to switch it on and off at the same time of day. **Reset view** brings you back to the starting point. **Exit** restores your previous view and timeline. **F** only toggles stats. To open a scene directly, use `/valley?scene=rays` for sunbeams, or replace `rays` with `mist`, `fog`, `clouds`, `gold`, `rain`, `wind`, `storm` or `night`. Existing `?debug=rays` links also show the performance panel.
 
 **GPU** averages the browser's WebGL timer readings for up to ten sampled frames per second. This can exceed the interval between frames. Use it to compare GPU work across views and detail settings. A dash means the browser has no valid timing yet or does not support GPU timers.
 
