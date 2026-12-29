@@ -355,8 +355,8 @@ void main() {
   // Only shade the surface. The air, mist and light shafts in front of
   // it are added below. Decode the sky and direct shares from contactLight.
   bool receiver = uContacts && surface.a < 0.0 && reach < CONTACT_RANGE;
-  // Terrain already uses all 16 fragment samplers. Apply moving shadows
-  // here to the direct share of terrain and foliage, before adding haze.
+  // Terrain already uses all 16 fragment samplers. Shade its direct
+  // share and that of tree leaves here. Grass shaded its beam in RGB.
   bool subject = uMovingStrength > 0.0 && reach < 210.0;
   bool mob = uMobStrength > 0.0 && reach < 140.0;
   float moving = 0.0, direct = 0.0;
@@ -389,8 +389,12 @@ void main() {
   }
   // Clouds can hang in front of distant hills. Only exclude the same
   // foreground as the fallback above, where parallax belongs to the surface.
-  // Mark moving geometry and contact receivers separately for post.js.
-  float nearTag = surface.a > 2.5 ? -4.0 : surface.a > 1.5 ? -3.0 : receiver ? -2.0 : -1.0;
+  // A moving shadow stays on the ground. Keep the surface tag intact
+  // and store the lost light in its fractional part for temporal resolve.
+  float shadow = surface.a >= 4.0 ? surface.a - 4.0 : direct * moving;
+  float nearTag = receiver ? -2.0 : -1.0;
+  nearTag -= 0.25 * shadow;
+  if (surface.a > 1.5 && surface.a < 3.5) nearTag = surface.a > 2.5 ? -4.0 : -3.0;
   o = vec4(max(c * air.a + air.rgb, 0.0), reach < 2000.0 ? nearTag : parallax / total);
 }`;
 

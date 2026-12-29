@@ -582,3 +582,12 @@ test('dry air keeps the full sample grid and the first drop or mist restores wet
   assert.deepEqual(dry.uniforms.uFull.value.toArray(), [2642, 1739]);
   assert.equal(draws.length, 8, 'one march and one reconstruction per frame');
 });
+
+test('moving shade survives air composition separately from contact and moving body tags', () => {
+  const { fragmentShader: compose } = atmosphere().compose;
+  // Grass has already shaded the direct RGB. Other surfaces still carry
+  // the direct share for the air pass, including when contacts are off.
+  assert.match(compose, /surface\.a >= 4\.0 \? surface\.a - 4\.0 : direct \* moving/);
+  assert.match(compose, /nearTag -= 0\.25 \* shadow/);
+  assert.match(compose, /surface\.a < 3\.5/);
+});

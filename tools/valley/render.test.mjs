@@ -487,3 +487,17 @@ test('a moving paint window keeps crossing roads and their layer order without s
   paint.update({ x: -4096, z: 0 });
   assert.deepEqual(snapshots[8], [], 'no geometry near the camera');
 });
+
+test('a cast shadow changes history weight without moving the ground with its caster', () => {
+  const { fragmentShader: resolve } = new Post().temporal;
+  // Only the integer tag selects contact, pilot or wildlife reprojection.
+  assert.match(resolve, /sample_\.a < 0\.0 \? ceil\(sample_\.a\) : sample_\.a/);
+  assert.match(resolve, /shadow \+= \(tag - sample_\.a\) \* w/);
+  assert.match(resolve, /parallax \+= tag \* w/);
+  assert.match(resolve, /if \(tracked\) q = uTrackedToPrevious/);
+  // Store current coverage even on a cut. Either edge of a moving shadow
+  // needs fresh colour, but a stationary shadow should keep accumulating.
+  assert.match(resolve, /-1\.0 - shadow \/ total/);
+  assert.match(resolve, /if \(lost\).*cloud\)/);
+  assert.match(resolve, /k = max\(k, smoothstep\(.*abs\(cloud - recentCloud\)/);
+});

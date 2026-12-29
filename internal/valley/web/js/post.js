@@ -37,7 +37,7 @@ void main() {
   ivec2 centre = ivec2(floor(pixel)), top = ivec2(uSize) - 1;
   vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
   float total = 0.0, best = 0.0, stored = uFarZ;
-  float parallax = 0.0;
+  float parallax = 0.0, shadow = 0.0;
   bool distant = true, tracked = false, soaring = false;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 q = clamp(centre + ivec2(x, y), ivec2(0), top);
@@ -46,15 +46,19 @@ void main() {
     vec2 d = vec2(centre + ivec2(x, y)) + 0.5 - pixel;
     float w = exp(-2.3 * dot(d, d));
     distant = distant && sample_.a >= 0.0;
-    parallax += sample_.a * w;
+    // Air encodes moving shade below each negative surface tag. Filter
+    // it with the colour footprint, separately from depth and contacts.
+    float tag = sample_.a < 0.0 ? ceil(sample_.a) : sample_.a;
+    shadow += (tag - sample_.a) * w;
+    parallax += tag * w;
     sum += c * w; total += w; best = max(best, w);
     m1 += c; m2 += c * c;
     // The nearest depth is furthest from the far plane in either depth mode.
     float z = texelFetch(uDepth, q, 0).r;
     if (abs(z - uFarZ) > abs(stored - uFarZ)) {
       stored = z;
-      soaring = sample_.a < -3.5;
-      tracked = !soaring && sample_.a < -2.5;
+      soaring = tag < -3.5;
+      tracked = !soaring && tag < -2.5;
     }
   }
   vec3 now = sum / total;
@@ -67,7 +71,7 @@ void main() {
   // Reserve -2 for moving animals and the tracked canopy. When they
   // uncover grass or sky, discard their colour from the previous frame.
   bool moving = tracked || soaring;
-  float cloud = moving ? -2.0 : distant ? float(parallax > 0.0) : -1.0;
+  float cloud = moving ? -2.0 : distant ? float(parallax > 0.0) : -1.0 - shadow / total;
   vec3 previous = p.xyz / p.w + uMoved;
   if (sky && cloud > 0.0 && uTrackClouds) previous = normalize(p.xyz) + uCloudMoved * (0.001 * parallax / total);
   vec4 q = uToPrevious * vec4(previous, 1.0);
@@ -102,6 +106,11 @@ void main() {
   float k = (0.05 + 0.10 * smoothstep(0.5, 12.0, speed)) * mix(0.35, 1.0, best);
   // After a cut, average the samples so the first noisy ray doesn't dominate.
   if (cloud > 0.0 || receiver) k = max(k, uBlend);
+  // History stores ground between -1 and -1.25. Prefer this frame on
+  // both edges of a passing shadow. Steady shade keeps accumulating.
+  if (!moving && !distant && (cloud < -1.0 || recentCloud < -1.0)) {
+    k = max(k, smoothstep(0.0, 0.03, abs(cloud - recentCloud)));
+  }
   // Birds and other wings move independently of both terrain and pilot.
   // Prefer this frame so a thin canopy stays visible against the sky.
   if (soaring) k = max(k, 0.7);
