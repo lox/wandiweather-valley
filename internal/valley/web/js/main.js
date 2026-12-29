@@ -10,7 +10,7 @@ import { practiceWeather, STALE, Weather } from './weather.js';
 import { Timeline } from './timeline.js';
 import { Labels } from './labels.js';
 import { Quality } from './quality.js';
-import { FrameStats, WEATHER_SCENES, WeatherPreview } from './debug.js';
+import { FrameStats, requestedScene, WEATHER_SCENES, WeatherPreview } from './debug.js';
 import { HABITATS, LANDMARKS, LOW_START, SEASONS, START, SUMMITS, TOUR, VIEWS, view } from './places.js';
 import { address, cameraPlace, parseAddress, placeActions, sceneURL } from './saved-place.js';
 import { ValleySound } from './sound.js';
@@ -511,7 +511,8 @@ async function boot() {
   const startPreview = (scene) => {
     setPractice(null);
     if (explorer.pilot) explorer.takeOff();
-    if (!preview.scene) returnHash = location.hash;
+    // The address bar can lag behind the camera by up to 1.5 seconds.
+    if (!preview.scene) returnHash = address(current());
     preview.start(scene);
     testing(true);
     effect();
@@ -589,8 +590,7 @@ async function boot() {
   $('weather-reset').addEventListener('click', () => preview.resetView());
   $('weather-exit').addEventListener('click', resumeTimeline);
   const draw = debugPanel(viewer, params.has('debug'));
-  const sceneID = params.get('scene') || params.get('debug');
-  const requested = WEATHER_SCENES.find(scene => scene.id === sceneID);
+  const requested = requestedScene(params);
   if (requested) {
     select($(requested.animal ? 'animals-tab' : 'weather-tab'));
     startPreview(requested);

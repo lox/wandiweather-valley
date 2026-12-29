@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { HABITATS, LANDMARKS, PLACES, SEASONS, VIEWS } from '../../internal/valley/web/js/places.js';
 import { sceneURL } from '../../internal/valley/web/js/saved-place.js';
-import { WEATHER_SCENES } from '../../internal/valley/web/js/debug.js';
+import { requestedScene, WEATHER_SCENES } from '../../internal/valley/web/js/debug.js';
 
 test('Scenes keeps places on the timeline and previews in separate lists', () => {
   assert.ok(LANDMARKS.some(p => p.name === 'Chinese Swing Bridge'));
@@ -34,6 +34,16 @@ test('every destination, season and preview has a distinct id and a local thumbn
     const file = new URL(`../../internal/valley/web/scenes/${id}.webp`, import.meta.url);
     assert.ok(existsSync(file), id);
   }
+});
+
+test('a recognised scene takes priority, otherwise legacy debug links still work', () => {
+  const preview = query => requestedScene(new URLSearchParams(query))?.id;
+  assert.equal(preview('scene=unknown&debug=mist'), 'mist');
+  assert.equal(preview('debug=mist&scene=birds'), 'birds');
+  assert.equal(preview('debug=mist'), 'mist');
+  assert.equal(preview('scene=birds'), 'birds');
+  assert.equal(preview('scene=unknown&debug=unknown'), undefined);
+  assert.equal(preview('debug'), undefined);
 });
 
 test('a scene link shares the preview without sharing the previous camera or enabling stats', () => {

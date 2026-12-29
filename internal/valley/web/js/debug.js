@@ -94,6 +94,11 @@ export const WEATHER_SCENES = [
   { id: 'night', name: 'Evening shower', place: 'Morses Creek', at: '21:55', view: [-136, -611, 1.7, 276, -17], cloud: 48, temp: 21, dewpoint: 17, rain: 0.55, off: { rain: 0 } },
 ].map(({ at, ...scene }) => ({ ...scene, animal: scene.off.wildlife === false, time: `2026-12-27T${at}:00+11:00` }));
 
+export function requestedScene(params) {
+  const find = id => WEATHER_SCENES.find(scene => scene.id === id);
+  return find(params.get('scene')) ?? find(params.get('debug'));
+}
+
 export class WeatherPreview {
   constructor(viewer, explorer) {
     this.viewer = viewer;
