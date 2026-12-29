@@ -182,25 +182,19 @@ out float vBeam;
 float wingSun(vec3 world) {
   float base = uCloud.y, top = base + uCloud.z;
   if (world.y <= base) return cloudSun(world);
-  float beam;
-  if (uSunDir.y < 0.0) {
-    // A low Sun can still reach the wing below the local horizontal.
-    // Skip the clear air before entry, then sample along the curved layer.
-    if (!hasLowCloud()) return uHighDirect;
-    vec2 span = cloudSpan(world.y, uSunDir.y);
-    if (span.x < 0.0) return uHighDirect;
-    float ds = (span.y - span.x) / 9.0, depth = 0.0;
-    for (int k = 0; k < 9; k++) {
-      vec3 p = cloudPoint(world, uSunDir, span.x + (float(k) + 0.5) * ds);
-      depth += cloudAt(p, 0.0);
-    }
-    beam = uHighDirect * cloudTransmission(depth * ds * uCloudDrift.z);
-  } else {
-    if (world.y >= top) return uHighDirect;
-    beam = uHighDirect * cloudBeam(world, top - world.y);
+  if (!hasLowCloud()) return uHighDirect;
+  if (world.y >= top && uSunDir.y >= 0.0) return uHighDirect;
+  // Trace the same curved layer on both sides of the horizon. A low
+  // Sun can shine through the deck even when the wing is above it.
+  vec2 span = cloudSpan(world.y, uSunDir.y);
+  if (span.x < 0.0) return uHighDirect;
+  float ds = (span.y - span.x) / 9.0, depth = 0.0;
+  for (int k = 0; k < 9; k++) {
+    vec3 p = cloudPoint(world, uSunDir, span.x + (float(k) + 0.5) * ds);
+    depth += cloudAt(p, 0.0);
   }
-  // The coarse sheet is filtered and closes the last gaps in overcast.
-  // Blend from it along this same ray up to the first sample in the layer.
+  float beam = uHighDirect * cloudTransmission(depth * ds * uCloudDrift.z);
+  // At cloud base blend from the filtered sheet using its capped slope.
   float rise = world.y - base, first = uCloud.z / 18.0;
   if (rise < first) {
     vec2 xz = world.xz - uSunDir.xz * (rise / max(uSunDir.y, 0.05));

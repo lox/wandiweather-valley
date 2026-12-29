@@ -63,7 +63,10 @@ float toShell(float y, float up, float top, bool far) {
   float r = EARTH + y, b = r * up, c = (top - y) * (EARTH + top + r), k = b * b + c;
   if (k < 0.0) return -1.0;
   float s = sqrt(k);
-  return far ? -b + s : -b - s;
+  // Avoid subtracting two Earth-sized distances for a near-vertical
+  // ray with only metres of cloud left to cross.
+  if (far) return b > 0.0 ? c / (b + s) : -b + s;
+  return b < 0.0 ? c / (b - s) : -b - s;
 }
 // For a ray starting inside or above the deck, the first cloudy segment
 // ends at the base or, on a grazing pass, back at the top.
@@ -101,14 +104,15 @@ float cloudAt(vec3 p, float detail) {
 }
 `;
 
-// Same nine midpoints for the shadow sheet at cloud base and a wing
-// partway through the layer. Rise is the vertical distance left to cross.
 export const CLOUD_BEAM_GLSL = /* glsl */ `${CLOUD_GLSL}
 uniform vec3 uSunDir;
 // Part of the light a cloud stops still arrives, scattered but from the same way.
 float cloudTransmission(float depth) {
   return 0.74 * exp(-depth) + 0.26 * exp(-0.22 * depth);
 }
+`;
+
+const SHADE_FILL = /* glsl */ `${CLOUD_BEAM_GLSL}
 float cloudBeam(vec3 start, float rise) {
   if (!hasLowCloud()) return 1.0;
   float depth = 0.0, ds = rise / 9.0;
@@ -120,9 +124,6 @@ float cloudBeam(vec3 start, float rise) {
   depth *= ds * uCloudDrift.z / max(uSunDir.y, 0.15);
   return cloudTransmission(depth);
 }
-`;
-
-const SHADE_FILL = /* glsl */ `${CLOUD_BEAM_GLSL}
 uniform vec4 uCloudSheet;
 out vec4 o;
 void main() {

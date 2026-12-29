@@ -200,7 +200,7 @@ test('a wing clearing an overcast deck still sees the beam through high cloud', 
     assert.equal(uniforms.uCloud.value.y + uniforms.uCloud.value.z, top);
     assert.equal(uniforms.uSunLight.value.y, Math.PI);
   }
-  assert.match(vertexShader, /if \(world\.y >= top\) return uHighDirect;/);
+  assert.match(vertexShader, /if \(world\.y >= top && uSunDir\.y >= 0\.0\) return uHighDirect;/);
   assert.match(fragmentShader, /uDirect > 0\.0.*nearSun/, 'skip stale nearby shadows when the map stops updating');
 });
 
@@ -233,8 +233,8 @@ test('visitor and distant wings trace the remaining cloud from the moving sail t
       assert.equal(uniforms[key], air.shade.uniforms[key], key);
     }
     assert.match(vertexShader, /world\.y <= base.*return cloudSun\(world\)/);
-    assert.match(vertexShader, /uHighDirect \* cloudBeam\(world, top - world\.y\)/);
-    assert.match(vertexShader, /world\.xz - uSunDir\.xz/, 'project the blend back down the same sun ray');
+    assert.match(vertexShader, /vec2 span = cloudSpan\(world\.y, uSunDir\.y\)/);
+    assert.match(vertexShader, /world\.xz - uSunDir\.xz/, 'project the blend back to the shadow sheet');
     assert.doesNotMatch(fragmentShader, /cloudAt\(/, 'the cloud trace runs once per vertex');
   }
 });
@@ -249,24 +249,28 @@ test('a descending dusk ray enters the deck from above and can graze past its to
     assert.match(shader, /toShell\(y, up, base, false\)/);
     assert.match(shader, /toShell\(y, up, top, true\)/);
   }
-  assert.match(vertexShader, /if \(uSunDir\.y < 0\.0\)[^{]*\{[^}]*cloudSpan\(world\.y, uSunDir\.y\)/);
   assert.match(vertexShader, /if \(span\.x < 0\.0\) return uHighDirect/);
-  assert.match(vertexShader, /cloudPoint\(world, uSunDir, span\.x \+ \(float\(k\) \+ 0\.5\) \* ds\)/);
-  assert.match(vertexShader, /beam = uHighDirect \* cloudTransmission\(depth \* ds \* uCloudDrift\.z\)/);
-  assert.match(vertexShader, /else \{\s+if \(world\.y >= top\) return uHighDirect;/);
 });
 
-test('a low Sun caps the horizontal reach but samples the full climb to cloud top', () => {
-  const viewer = noon();
-  const { vertexShader } = wing(null, undefined, viewer).material;
+test('an in-cloud wing uses the same optical path through sunset on either side of the horizon', () => {
+  const { vertexShader } = wing(null, undefined, noon()).material;
+  // At 850 m in a 650–1050 m layer, the curved ray travels about 54 km
+  // at the horizon. Switching to the sheet's capped projection would jump
+  // to a 4 km trace and only 1.33 km of optical path in the same cloud.
+  assert.doesNotMatch(vertexShader, /cloudBeam\(|if \(uSunDir\.y < 0\.0\)/);
+  assert.match(vertexShader, /ds = \(span\.y - span\.x\) \/ 9\.0/);
+  assert.match(vertexShader, /cloudPoint\(world, uSunDir, span\.x \+ \(float\(k\) \+ 0\.5\) \* ds\)/);
+  assert.match(vertexShader, /beam = uHighDirect \* cloudTransmission\(depth \* ds \* uCloudDrift\.z\)/);
+});
+
+test('the low Sun shadow sheet caps horizontal reach but samples the full climb to cloud top', () => {
+  const { fragmentShader } = noon().air.shade;
   // At 1° the capped slant has only 35% of the true horizontal reach.
   // Applying that factor to the rise too would miss the upper cloud.
-  for (const shader of [viewer.air.shade.fragmentShader, vertexShader]) {
-    assert.match(shader, /vec2 slope = uSunDir\.xz \/ max\(uSunDir\.y, 0\.05\)/);
-    assert.match(shader, /vec3 d = vec3\(slope\.x, 1\.0, slope\.y\)/);
-    assert.match(shader, /ds = rise \/ 9\.0/);
-    assert.match(shader, /k < 9; k\+\+\) depth \+= cloudAt\(start \+ d \* \(float\(k\) \+ 0\.5\) \* ds/);
-  }
+  assert.match(fragmentShader, /vec2 slope = uSunDir\.xz \/ max\(uSunDir\.y, 0\.05\)/);
+  assert.match(fragmentShader, /vec3 d = vec3\(slope\.x, 1\.0, slope\.y\)/);
+  assert.match(fragmentShader, /ds = rise \/ 9\.0/);
+  assert.match(fragmentShader, /k < 9; k\+\+\) depth \+= cloudAt\(start \+ d \* \(float\(k\) \+ 0\.5\) \* ds/);
 });
 
 test('cloud and contact shadows follow the same direct beam until the last cloud gaps close', () => {
