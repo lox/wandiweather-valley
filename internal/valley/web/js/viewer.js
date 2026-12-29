@@ -430,6 +430,23 @@ export class Viewer {
     this.selection = { eye: eye.clone(), view: viewProj, gust };
   }
 
+  updateShadows() {
+    const { camera } = this;
+    // The ground can be dark while a wing reaches sunlight at cloud base.
+    const { uDirect, uCloud } = this.air.cloud;
+    const direct = uDirect.value > 0;
+    if (direct || this.scene.children.some(mesh => mesh.visible && mesh.userData.isWing &&
+      mesh.position.y + mesh.geometry.boundingSphere.radius > uCloud.value.y)) {
+      this.near.update(camera.position, camera.getWorldDirection(vec3()), (x, z) => this.dem.at(x, z), this.clearance, frame.uSunDir.value.toArray(), (c) => {
+        this.trees.cast(c); this.roots.cast(c); this.built.cast(c); this.meadow.cast(c); this.stones.cast(c);
+      }, 4);
+    }
+    // Moving shadows still fall on the ground, where the sheet decides the beam.
+    const beam = direct && !this.sky.useMoon ? frame.uSunDir.value : null;
+    this.near.mob.update(this.wildlife, camera.position, beam);
+    this.near.moving.update(this.subject, beam);
+  }
+
   render(dt = 1 / 60) {
     const { renderer, camera } = this;
     renderer.info.reset();
@@ -447,17 +464,7 @@ export class Viewer {
     this.ground.paint.update(camera.position);
     if (this.clearance < 30) this.ground.paint.readLift(camera.position.x, camera.position.z);
     this.selectScene();
-    // No surface or shaft of light samples a local shadow under solid cloud.
-    const direct = this.air.cloud.uDirect.value > 0;
-    if (direct) {
-      this.near.update(camera.position, camera.getWorldDirection(vec3()), (x, z) => this.dem.at(x, z), this.clearance, frame.uSunDir.value.toArray(), (c) => {
-        this.trees.cast(c); this.roots.cast(c); this.built.cast(c); this.meadow.cast(c); this.stones.cast(c);
-      }, 4);
-    }
-    // Clear the last pose even when the cloud cover stops the shadow pass.
-    const beam = direct && !this.sky.useMoon ? frame.uSunDir.value : null;
-    this.near.mob.update(this.wildlife, camera.position, beam);
-    this.near.moving.update(this.subject, beam);
+    this.updateShadows();
     this.sky.uniforms.uPixel.value = Math.max(1, this.size.y / 1080);
     renderer.setRenderTarget(this.buffer);
     renderer.autoClear = false;

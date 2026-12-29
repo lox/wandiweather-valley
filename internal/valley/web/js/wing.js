@@ -179,6 +179,14 @@ const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}${SUBJECT_GLSL}
 ${CLOUD_BEAM_GLSL}${CLOUD_SUN_GLSL}
 uniform float uHighDirect;
 out float vBeam;
+float wingDepth(vec3 world, vec2 span) {
+  float ds = (span.y - span.x) / 9.0, depth = 0.0;
+  for (int k = 0; k < 9; k++) {
+    vec3 p = cloudPoint(world, uSunDir, span.x + (float(k) + 0.5) * ds);
+    depth += cloudAt(p, 0.0);
+  }
+  return depth * ds;
+}
 float wingSun(vec3 world) {
   float base = uCloud.y, top = base + uCloud.z;
   if (world.y <= base) return cloudSun(world);
@@ -188,12 +196,14 @@ float wingSun(vec3 world) {
   // Sun can shine through the deck even when the wing is above it.
   vec2 span = cloudSpan(world.y, uSunDir.y);
   if (span.x < 0.0) return uHighDirect;
-  float ds = (span.y - span.x) / 9.0, depth = 0.0;
-  for (int k = 0; k < 9; k++) {
-    vec3 p = cloudPoint(world, uSunDir, span.x + (float(k) + 0.5) * ds);
-    depth += cloudAt(p, 0.0);
+  float depth = wingDepth(world, span);
+  // A descending ray can dip below the base, clear the ground and
+  // cross the deck again on the far side. Count both before scattering.
+  if (uSunDir.y < 0.0 && toShell(world.y, uSunDir.y, 0.0, false) < 0.0) {
+    float back = toShell(world.y, uSunDir.y, base, true);
+    if (back > 0.0) depth += wingDepth(world, vec2(back, toShell(world.y, uSunDir.y, top, true)));
   }
-  float beam = uHighDirect * cloudTransmission(depth * ds * uCloudDrift.z);
+  float beam = uHighDirect * cloudTransmission(depth * uCloudDrift.z);
   // At cloud base blend from the filtered sheet using its capped slope.
   float rise = world.y - base, first = uCloud.z / 18.0;
   if (rise < first) {
@@ -263,7 +273,7 @@ in vec3 vNormal, vPoint; in vec4 vTint; in vec2 vUv;
 uniform mat4 modelMatrix;
 uniform vec3 uCamera;
 in float vBeam;
-uniform float uFrame, uDirect;
+uniform float uFrame;
 uniform vec3 uCanopyColour;
 uniform float uTag, uStall;
 uniform vec3 uFolds;
@@ -279,12 +289,11 @@ void main() {
     float crease = uStall + uFolds.z + tip * smoothstep(${TIP_START}, ${TIP_END}, abs(vUv.x));
     if (fabric) n = normalize(mix(n, gl_FrontFacing ? face : -face, smoothstep(0.0, 0.6, crease)));
   }
-  // Ridge heights are relative to the terrain under each tip. The
-  // nearby shadow maps stop updating when the last cloud gap closes.
+  // Ridge heights are relative to the terrain under each tip.
   vec3 world = vPoint + modelMatrix[3].xyz;
   float beam = vBeam;
   if (beam > 0.001) beam *= ridgeSun(world.xz, world.y - demHeight(world.xz));
-  if (beam > 0.001 && uDirect > 0.0) beam *= nearSun(world, n, distance(uCamera, world), dither(gl_FragCoord.xy, uFrame));
+  if (beam > 0.001) beam *= nearSun(world, n, distance(uCamera, world), dither(gl_FragCoord.xy, uFrame));
   float sun = dot(n, uSunDir);
   vec3 sky = skyLight(n), direct = uSunLight * beam * max(sun, 0.0) / PI;
   if (fabric) {
@@ -356,6 +365,7 @@ export function wing(colour, shape = geometry(Boolean(colour)), viewer) {
     },
   });
   const mesh = new THREE.Mesh(shape, material);
+  mesh.userData.isWing = true;
   mesh.userData.shadowFragment = SAIL_SHADOW;
   return mesh;
 }
