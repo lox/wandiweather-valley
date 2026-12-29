@@ -13,6 +13,8 @@ from playwright.sync_api import sync_playwright
 SETUP = """async () => {
   const v = valley;
   const main = performance.getEntriesByType('resource').find(e => e.name.endsWith('/js/main.js'));
+  // main awaits boot(), including the initial weather and season, after v.loaded.
+  await import(main.name);
   const {WeatherPreview, WEATHER_SCENES} = await import(new URL('debug.js', main.name));
   const {Quality} = await import(new URL('quality.js', main.name));
   new Quality(v).set(3);
