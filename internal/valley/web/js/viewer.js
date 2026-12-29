@@ -426,6 +426,7 @@ export class Viewer {
     this.frameIndex++;
     frame.uFrame.value = this.frameIndex;
     frame.uTime.value += dt;
+    this.rain.advance(dt);
     frame.uResolution.value.copy(this.size);
     this.updateCamera();
     const ridgesChanged = this.updateLight();

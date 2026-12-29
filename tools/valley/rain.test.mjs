@@ -41,6 +41,43 @@ test('drizzle submits fewer streaks than a downpour, with none when dry', () => 
   assert.equal(count(2), shower, 'the same drops return after a change of weather');
 });
 
+test('changing wind and rain after ten minutes only affects the next step', () => {
+  const rain = new Rain();
+  rain.set(1, [5, -2]);
+  rain.advance(600);
+  const { uVelocity, uDisplacement } = rain.mesh.material.uniforms;
+  const before = uDisplacement.value.clone();
+  assert.ok(before.distanceTo(uVelocity.value.clone().multiplyScalar(600)) < 1e-9);
+  rain.set(2, [5.1, -2.1]);
+  assert.ok(uDisplacement.value.equals(before));
+  rain.advance(1 / 60);
+  const step = uDisplacement.value.clone().sub(before);
+  assert.ok(step.distanceTo(uVelocity.value.clone().divideScalar(60)) < 1e-9);
+  rain.set(0, [10, 5]);
+  const dry = uDisplacement.value.clone();
+  rain.advance(3600);
+  assert.ok(uDisplacement.value.equals(dry));
+});
+
+test('a long downpour wraps every drop speed by whole spans of both rain boxes', () => {
+  const rain = new Rain();
+  rain.set(13, [-12, 17]);
+  const day = 24 * 3600;
+  rain.advance(day);
+  const { uVelocity, uDisplacement } = rain.mesh.material.uniforms;
+  const shift = uDisplacement.value.toArray();
+  const travel = uVelocity.value.clone().multiplyScalar(day).toArray();
+  for (const box of [[7, 9, 7], [38, 26, 38]]) {
+    for (let axis = 0; axis < 3; axis++) {
+      assert.ok(Math.abs(shift[axis]) < 18000);
+      for (let speed = Math.round(0.8 * 64); speed <= Math.round(1.2 * 64); speed++) {
+        const wraps = (travel[axis] - shift[axis]) * (speed / 64) / box[axis];
+        assert.ok(Math.abs(wraps - Math.round(wraps)) < 1e-8);
+      }
+    }
+  }
+});
+
 test('rain can blow under the windward eave while the roof shelters its lee', () => {
   const faces = [[0, 24, -4, 4, 24, -4, 4, 24, 4, 0, 24, 4]];
   const rain = new Rain({ nearbyRoofs: () => faces });

@@ -5,6 +5,11 @@ import { LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
 import { lerp, smoothstep } from './maths.js';
 
 const COUNT = 14000;
+const NEAR = [7, 9, 7], FAR = [38, 26, 38];
+// With speeds in steps of 1/64, these periods move every drop a whole
+// number of box lengths in both fields, keeping long showers precise.
+const SPEED_STEPS = 64;
+const PERIOD = NEAR.map((size, i) => size * FAR[i] * SPEED_STEPS);
 const SPAN = 48, SCALE = 8, SIZE = SPAN * SCALE;
 
 const SHELTER_GLSL = /* glsl */ `
@@ -55,6 +60,7 @@ export class Rain {
     this.grid = uniform(vec3(NaN, NaN, 0));
     this.amount = uniform(0); // share of the streaks in use
     this.velocity = uniform(vec3(0, -9, 0)); // metres a second
+    this.displacement = uniform(vec3());
     this.depth = uniform(null);
     this.pixel = uniform(1);
     this.projection = uniform(null);
@@ -67,25 +73,28 @@ export class Rain {
     this.mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
-        ...pick('uCamera', 'uTime', 'uSH', 'uSunDir', 'uSunLight', 'uFarZ', 'uCloudy'),
+        ...pick('uCamera', 'uSH', 'uSunDir', 'uSunLight', 'uFarZ', 'uCloudy'),
         uViewProj: this.projection, uDepthOffset: this.depthOffset, uOutput: this.output,
         uRoof: this.roof, uRoofGrid: this.grid, uRoofPath: this.path,
-        uVelocity: this.velocity, uDepth: this.depth, uPerRadian: this.pixel,
+        uVelocity: this.velocity, uDisplacement: this.displacement, uDepth: this.depth, uPerRadian: this.pixel,
       },
       vertexShader: `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${SHELTER_GLSL}
 in vec3 position;
-uniform mat4 uViewProj; uniform vec3 uCamera, uVelocity;
-uniform float uTime, uPerRadian, uCloudy;
+uniform mat4 uViewProj; uniform vec3 uCamera, uVelocity, uDisplacement;
+uniform float uPerRadian, uCloudy;
 out vec3 vColour, vDrop; out float vAlpha; out float vAcross;
 void main() {
   gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
   vec3 r = vec3(hash1(uint(gl_InstanceID) * 3u + 1u), hash1(uint(gl_InstanceID) * 3u + 2u), hash1(uint(gl_InstanceID) * 3u + 3u));
-  vec3 box = mix(vec3(7.0, 9.0, 7.0), vec3(38.0, 26.0, 38.0), step(0.35, r.x * 1.7 - floor(r.x * 1.7)));
-  // Vary speed along the common direction used to project shelter.
-  vec3 v = uVelocity * (0.8 + 0.4 * r.y);
+  vec3 box = mix(vec3(${NEAR}), vec3(${FAR}), step(0.35, r.x * 1.7 - floor(r.x * 1.7)));
+  // Take speed from the low eight bits of the height seed. Otherwise
+  // the higher drops all catch the lower ones in a single sheet.
+  float variation = fract(r.y * 65536.0);
+  float factor = round((0.8 + 0.4 * variation) * ${SPEED_STEPS}.0) / ${SPEED_STEPS}.0;
+  vec3 v = uVelocity * factor;
   float speed = -v.y;
   // Wrap the drops round the eye.
-  vec3 p = mod(r * box * 3.7 + v * uTime - uCamera, box) - 0.5 * box;
+  vec3 p = mod(r * box * 3.7 + uDisplacement * factor - uCamera, box) - 0.5 * box;
   float eye = length(p);
   if (eye <= 0.6 || eye >= 0.52 * box.x) return;
   // Don't let a drop that already struck the roof leave the far eave.
@@ -132,6 +141,15 @@ void main() {
     this.mesh.geometry.instanceCount = Math.ceil(COUNT * this.amount.value);
     const fall = 5 + 3.2 * Math.min(rate, 20) ** 0.3;
     this.velocity.value.set(0.8 * east, -fall, 0.8 * south);
+  }
+
+  // A change of wind steers the next step without moving earlier ones.
+  advance(dt) {
+    if (!this.amount.value) return;
+    const d = this.displacement.value.addScaledVector(this.velocity.value, dt);
+    d.x %= PERIOD[0];
+    d.y %= PERIOD[1];
+    d.z %= PERIOD[2];
   }
 
   // Drops fade by 20 m. Snap the 48 m patch in 8 m steps so the roof
