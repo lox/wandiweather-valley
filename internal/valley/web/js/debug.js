@@ -1,3 +1,4 @@
+import { cameraPlace } from './saved-place.js';
 import { Weather } from './weather.js';
 
 // Only active while the debug panel is visible. Keep a single timer query in
@@ -106,16 +107,14 @@ export class WeatherPreview {
     this.scene = null;
   }
 
-  start(scene) {
+  start(scene, arrival) {
     const { viewer, explorer } = this;
     const { cloud, mistDrift } = viewer.air;
     if (!this.scene) {
-      const { x, z } = viewer.camera.position;
-      const degrees = 180 / Math.PI;
       this.saved = {
         live: viewer.wildlife?.snapshot?.(),
         fov: viewer.camera.fov,
-        view: [x, z, viewer.clearance, viewer.yaw * degrees, viewer.pitch * degrees], mode: explorer.mode,
+        place: cameraPlace(viewer, explorer.mode, arrival),
         cloud: cloud.uCloudDrift.value.clone(), mist: mistDrift.value.clone(),
       };
     }
@@ -188,15 +187,17 @@ export class WeatherPreview {
 
   // The regular timeline supplies the time, season and weather again on exit.
   stop() {
-    const { view, mode, cloud, mist, fov } = this.saved;
+    const { place, cloud, mist, fov } = this.saved;
     this.viewer.portrait = null;
     if (this.saved.live) Object.assign(this.viewer.wildlife, this.saved.live);
     this.saved = null;
     this.viewer.camera.fov = fov;
     this.viewer.air.cloud.uCloudDrift.value.copy(cloud);
     this.viewer.air.mistDrift.value.copy(mist);
-    // A newly launched pilot owns the camera and keeps the launch position.
-    if (this.explorer.mode !== 'glide') this.explorer.jump(view, mode);
     this.scene = null;
+    // A launch keeps its position. A shared link reopens it in Fly.
+    if (this.explorer.mode === 'glide') return cameraPlace(this.viewer, 'fly');
+    this.explorer.jump(place.view, place.mode);
+    return place;
   }
 }

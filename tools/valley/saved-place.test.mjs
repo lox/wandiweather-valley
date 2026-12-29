@@ -28,7 +28,7 @@ function database() {
 
 test('a secret place keeps the camera and mode in one browser, independently of the rounded address', async () => {
   const here = database(), elsewhere = database();
-  const viewer = { camera: { position: { x: 13.25, z: -830.125 } }, clearance: 3.75, yaw: -Math.PI / 2, pitch: -Math.PI / 4 };
+  const viewer = { camera: { position: { x: 13.25, y: 403.75, z: -830.125 } }, dem: { at: () => 400 }, yaw: -Math.PI / 2, pitch: -Math.PI / 4 };
   const place = cameraPlace(viewer, 'fly');
   await storePlace(here, place);
   assert.equal(await readPlace(elsewhere), null);
@@ -104,7 +104,7 @@ test('a stale Places dialog cannot save over, replace or remove another tab’s 
 
 test('a linked or revisited walking height survives the feet settling until the visitor moves', () => {
   const arrival = { view: [25, 70, 2.3, 90, 0], mode: 'walk' };
-  const viewer = { camera: { position: { x: 25, z: 70 } }, clearance: 1.7, yaw: Math.PI / 2, pitch: 0 };
+  const viewer = { camera: { position: { x: 25, y: 1.7, z: 70 } }, dem: { at: () => 0 }, yaw: Math.PI / 2, pitch: 0 };
   assert.deepEqual(cameraPlace(viewer, 'walk', arrival), arrival);
   assert.equal(cameraPlace(viewer, 'fly', arrival).view[2], 1.7);
   viewer.camera.position.x++;

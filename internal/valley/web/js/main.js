@@ -492,8 +492,7 @@ async function boot() {
     press($('weather-effect'), preview.enabled);
     say($('weather-effect'), `${preview.scene.name} · ${preview.enabled ? 'On' : 'Off'}`);
   };
-  let returnHash;
-  const testing = (active) => {
+  const testing = (active, returnHash = '') => {
     $('timeline').hidden = active;
     $('weather-controls').hidden = !active;
     history.replaceState(null, '', sceneURL(location.href, preview.scene?.id, returnHash));
@@ -502,9 +501,7 @@ async function boot() {
   const startPreview = (scene) => {
     setPractice(null);
     if (explorer.pilot) explorer.takeOff();
-    // The address bar can lag behind the camera by up to 1.5 seconds.
-    if (!preview.scene) returnHash = address(current());
-    preview.start(scene);
+    preview.start(scene, arrival);
     testing(true);
     effect();
     say($('temp'), '');
@@ -517,8 +514,8 @@ async function boot() {
     // A landing debrief can remain active when visiting another spot on foot.
     setPractice(null);
     if (!preview.scene) return;
-    preview.stop();
-    testing(false);
+    const place = preview.stop();
+    testing(false, address(place));
     const state = show();
     viewer.setSeason(viewer.time);
     report(state);
@@ -538,10 +535,7 @@ async function boot() {
 
   // Both the Glide button and a running launch can leave a preview.
   explorer.addEventListener('mode', () => {
-    if (explorer.mode === 'glide' && preview.scene) {
-      returnHash = '';
-      resumeTimeline();
-    }
+    if (explorer.mode === 'glide' && preview.scene) resumeTimeline();
   });
 
   const scenes = $('places');

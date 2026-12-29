@@ -4,11 +4,12 @@ const KEY = 'valley-secret-place';
 const DEG = 180 / Math.PI;
 
 export function cameraPlace(viewer, mode, arrival) {
-  const { x, z } = viewer.camera.position;
+  const { x, y, z } = viewer.camera.position;
   // On foot the camera settles on the painted ground after a jump. Keep
   // the linked height until we move to avoid drift on save and reload.
   const settled = mode === 'walk' && arrival?.mode === mode && arrival.view[0] === x && arrival.view[1] === z;
-  const height = settled ? arrival.view[2] : viewer.clearance;
+  // Leaving chase view moves the camera before the next render updates clearance.
+  const height = settled ? arrival.view[2] : Math.max(0, y - viewer.dem.at(x, z));
   const bearing = (((viewer.yaw * DEG) % 360) + 360) % 360;
   return { view: [x, z, height, bearing, viewer.pitch * DEG], mode };
 }
