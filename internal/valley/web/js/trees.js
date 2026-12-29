@@ -456,7 +456,11 @@ void main() {
   if (sun > 0.001) sun *= eye < uNearReach ? min(nearSun(vWorld, n, eye, noise), mix(1.0, vShade.x, smoothstep(0.75, 1.0, eye / max(uNearReach, 1.0)))) : vShade.x;
   vec3 c = a.rgb * a.rgb;
   if (b.a > 0.5) o = treeLeaf(c / 0.35 * vTone, n, toEye, sun, b.z, vLook * vec2(1.0 + uWet, 1.0), bounce);
-  else o = vec4(c * (1.0 - 0.45 * uWet) * (uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun + skyLight(n, bounce) * b.z), 1.0);
+  else {
+    vec3 albedo = c * (1.0 - 0.45 * uWet);
+    vec3 direct = uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun, sky = skyLight(n, bounce) * b.z;
+    o = shadeLeaf(albedo * direct, albedo * sky, sun);
+  }
 }`;
 
 const BAKE_VERTEX = /* glsl */ `${HEADER}

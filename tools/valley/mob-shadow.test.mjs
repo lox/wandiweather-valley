@@ -119,6 +119,10 @@ test('mesh leaves and distant tree cards keep skylight under pilot and wildlife 
     assert.match(fragmentShader, /direct \* \(1\.0 - moving\) \+ fill/);
     assert.match(fragmentShader, /shadow > 0\.0 \? 4\.0 \+ shadow : 1\.0/);
   }
+  // Bark needs to keep its own skylight and report the shadow across the LOD change.
+  assert.match(leaves.material.fragmentShader, /o = contactLight\(albedo \* \(direct \+ sky\)/);
+  assert.match(trees.cardMaterial.fragmentShader, /sky = skyLight\(n, bounce\) \* b\.z/);
+  assert.match(trees.cardMaterial.fragmentShader, /o = shadeLeaf\(albedo \* direct, albedo \* sky, sun\)/);
 });
 
 test('meadow shadows remove direct RGB while preserving cool skylight and local lamps', () => {
