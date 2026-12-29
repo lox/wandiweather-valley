@@ -200,8 +200,26 @@ test('a wing clearing an overcast deck still sees the beam through high cloud', 
     assert.equal(uniforms.uCloud.value.y + uniforms.uCloud.value.z, top);
     assert.equal(uniforms.uSunLight.value.y, Math.PI);
   }
-  assert.match(vertexShader, /world\.y >= top.*return uHighDirect/);
+  assert.match(vertexShader, /if \(world\.y >= top\) return uHighDirect;/);
   assert.match(fragmentShader, /uDirect > 0\.0.*nearSun/, 'skip stale nearby shadows when the map stops updating');
+});
+
+test('entering overcast at cloud base starts with the shaded sheet for both cloud shapes', () => {
+  const viewer = noon();
+  const { uniforms, vertexShader } = wing(null, undefined, viewer).material;
+  for (const heap of [0, 1]) {
+    const state = { ...weather(), base: 650, thick: 400, heap, high: 0.35 };
+    viewer.air.setWeather({ ...state, cover: 0 });
+    assert.equal(uniforms.uCloud.value.x, 1, 'only clear sky skips the volume');
+    viewer.air.setWeather({ ...state, cover: 1 });
+    const { x: threshold, y: base, z: thickness } = uniforms.uCloud.value;
+    assert.ok(Math.abs(threshold - (heap ? 0.22 : 0.20)) < 1e-6);
+    assert.equal(uniforms.uDirect.value, 0);
+    assert.ok(uniforms.uHighDirect.value > 0);
+    assert.equal(base + thickness, 1050);
+  }
+  assert.match(vertexShader, /if \(rise < first\)[^}]*mix\(sheet, beam, smoothstep\(0\.0, first, rise\)\)/);
+  assert.doesNotMatch(vertexShader, /uCloud\.x.*return uHighDirect/);
 });
 
 test('visitor and distant wings trace the remaining cloud from the moving sail towards the Sun', () => {

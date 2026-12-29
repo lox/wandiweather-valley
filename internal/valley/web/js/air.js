@@ -55,6 +55,8 @@ uniform highp sampler3D uCloudNoise;
 uniform vec4 uCloud; // threshold, base (m), thickness (m), heaped 0..1
 uniform vec4 uCloudDrift; // x, z the pattern has moved, extinction per metre, high thin cloud
 uniform float uDirect; // direct beam through a gap in the clouds
+// x is a noise threshold. Clear sky sets it to 1, overcast to 0.20–0.22.
+bool hasLowCloud() { return uCloud.x < 0.98; }
 // Cloud in a cubic metre at world p, where y is height above the sea.
 float cloudAt(vec3 p, float detail) {
   float h = (p.y - uCloud.y) / uCloud.z;
@@ -83,6 +85,7 @@ float cloudAt(vec3 p, float detail) {
 export const CLOUD_BEAM_GLSL = /* glsl */ `${CLOUD_GLSL}
 uniform vec3 uSunDir;
 float cloudBeam(vec3 start, float rise) {
+  if (!hasLowCloud()) return 1.0;
   float depth = 0.0, ds = rise / 9.0;
   vec3 d = uSunDir / max(uSunDir.y, 0.05);
   for (int k = 0; k < 9; k++) depth += cloudAt(start + d * (float(k) + 0.5) * ds, 0.0);
@@ -183,7 +186,7 @@ void main() {
   // Clouds first: where they are decides how much haze lies in front of them.
   vec3 Lc = vec3(0.0); float Tc = 1.0, cloudAt_ = 0.0;
   float base = uCloud.y, top = uCloud.y + uCloud.z;
-  if (uCloud.x < 0.98) {
+  if (hasLowCloud()) {
     float t0, t1;
     if (y0 < base) { t0 = toShell(y0, up, base, true); t1 = toShell(y0, up, top, true); if (up < 0.0 && toShell(y0, up, 0.0, false) > 0.0) t0 = -1.0; }
     else if (y0 > top) { t0 = toShell(y0, up, top, false); t1 = toShell(y0, up, base, false); if (t1 < 0.0) t1 = toShell(y0, up, top, true); }

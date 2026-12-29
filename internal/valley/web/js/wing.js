@@ -182,7 +182,7 @@ out float vBeam;
 float wingSun(vec3 world) {
   float base = uCloud.y, top = base + uCloud.z;
   if (world.y <= base) return cloudSun(world);
-  if (world.y >= top || uCloud.x >= 0.98) return uHighDirect;
+  if (world.y >= top) return uHighDirect;
   float beam = uHighDirect * cloudBeam(world, top - world.y);
   // The coarse sheet is filtered and closes the last gaps in overcast.
   // Blend from it along this same ray up to the first sample in the layer.
