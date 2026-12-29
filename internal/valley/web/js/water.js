@@ -17,7 +17,7 @@ in vec3 position;
 out vec3 vWorld; out vec4 vFlow; out float vBar;
 #ifdef WAVES
 in vec4 pointA, pointB, pointC, flowA, flowB, flowC;
-in vec2 bowGradient; // change in phase per metre east and south
+in vec2 bowA, bowB, bowC; // change in phase per metre east and south
 uniform sampler2D uCurrent, uPaintShape;
 uniform vec3 uCurrentGrid;
 uniform vec4 uPaintWindow[4];
@@ -42,6 +42,7 @@ void main() {
     // downstream with the same clock as the ripples and foam, even on bends.
     float phase = ${BOW_ACROSS} * vFlow.x + ${BOW_RATE.toFixed(1)} * (vFlow.y - uTime);
     // Offset both wake strength and phase so reflections follow the moving crest.
+    vec2 bowGradient = bowA * position.x + bowB * position.y + bowC * position.z;
     vec2 du = vec2(0.10 * uCurrentGrid.z, 0.0), dp = 0.10 * bowGradient;
     vWave.x = (swell(uv - du, phase - dp.x) - swell(uv + du, phase + dp.x)) * 5.0;
     vWave.z = (swell(uv - du.yx, phase - dp.y) - swell(uv + du.yx, phase + dp.y)) * 5.0;
@@ -327,22 +328,36 @@ function waveGrid(n) {
   return g;
 }
 
-// Across and arrival time interpolate linearly inside a survey triangle.
-// Solve for the phase gradient once per triangle, even on a mitred bend
-// where the two banks cover different distances in the same time.
-function bowGradient(data, index, i, out, k) {
-  const a = 7 * index[i], b = 7 * index[i + 1], c = 7 * index[i + 2];
-  const bx = data[b] - data[a], bz = data[b + 2] - data[a + 2];
-  const cx = data[c] - data[a], cz = data[c + 2] - data[a + 2];
-  const det = bx * cz - bz * cx;
-  if (Math.abs(det) < 1e-6) {
-    out[k] = out[k + 1] = 0;
-    return;
+// Across and arrival time are linear per triangle, but their slopes change
+// at a bend. Average by survey vertex over the whole creek so the normals
+// agree at joins even as the window of refined reaches moves.
+function bowGradients(data, index) {
+  const area = new Float32Array(data.length / 7);
+  const gradient = new Float32Array(2 * area.length);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = 7 * index[i], b = 7 * index[i + 1], c = 7 * index[i + 2];
+    if (data[a + 6] < 0) break; // ponds and pools follow the creeks
+    const bx = data[b] - data[a], bz = data[b + 2] - data[a + 2];
+    const cx = data[c] - data[a], cz = data[c + 2] - data[a + 2];
+    const det = bx * cz - bz * cx;
+    if (Math.abs(det) < 1e-6) continue;
+    const ab = BOW_ACROSS * (data[b + 3] - data[a + 3]) + BOW_RATE * (data[b + 4] - data[a + 4]);
+    const ac = BOW_ACROSS * (data[c + 3] - data[a + 3]) + BOW_RATE * (data[c + 4] - data[a + 4]);
+    // Weight each phase gradient by twice the area, regardless of winding.
+    const x = (ab * cz - ac * bz) * Math.sign(det), z = (ac * bx - ab * cx) * Math.sign(det);
+    for (let j = i; j < i + 3; j++) {
+      const id = index[j];
+      gradient[2 * id] += x;
+      gradient[2 * id + 1] += z;
+      area[id] += Math.abs(det);
+    }
   }
-  const ab = BOW_ACROSS * (data[b + 3] - data[a + 3]) + BOW_RATE * (data[b + 4] - data[a + 4]);
-  const ac = BOW_ACROSS * (data[c + 3] - data[a + 3]) + BOW_RATE * (data[c + 4] - data[a + 4]);
-  out[k] = (ab * cz - ac * bz) / det;
-  out[k + 1] = (ac * bx - ab * cx) / det;
+  for (let i = 0; i < area.length; i++) {
+    if (!area[i]) continue;
+    gradient[2 * i] /= area[i];
+    gradient[2 * i + 1] /= area[i];
+  }
+  return gradient;
 }
 
 function localWaves(mesh, data, bar, index) {
@@ -355,6 +370,7 @@ function localWaves(mesh, data, bar, index) {
   fine.onBeforeRender = mesh.onBeforeRender;
   mesh.add(fine);
   const far = mesh.geometry.index;
+  const gradient = bowGradients(data, index);
   let last = [], buffer;
   mesh.refine = (reaches) => {
     // Restore the old window and mask only the new triangles. Keep the
@@ -378,26 +394,24 @@ function localWaves(mesh, data, bar, index) {
     const count = 2 * reaches.length;
     if (!buffer || count > buffer.count) {
       if (buffer) fine.geometry.dispose();
-      const points = 3 * 8, stride = points + 2; // three points with flow, then the phase gradient
+      const stride = 3 * 10; // point, flow and phase gradient per corner
       buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 2 * stride), stride).setUsage(THREE.DynamicDrawUsage);
-      fine.geometry.setAttribute('bowGradient', new THREE.InterleavedBufferAttribute(buffer, 2, points));
       for (const [k, name] of ['A', 'B', 'C'].entries()) {
-        fine.geometry.setAttribute('point' + name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 8));
-        fine.geometry.setAttribute('flow' + name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 8 + 4));
+        fine.geometry.setAttribute('point' + name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 10));
+        fine.geometry.setAttribute('flow' + name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 10 + 4));
+        fine.geometry.setAttribute('bow' + name, new THREE.InterleavedBufferAttribute(buffer, 2, k * 10 + 8));
       }
     }
     let k = 0;
     for (const i of reaches) {
-      for (let j = i; j < i + 6; j += 3) {
-        for (let n = j; n < j + 3; n++) {
-          const id = index[n], a = id * 7;
-          buffer.array.set(data.subarray(a, a + 3), k);
-          buffer.array[k + 3] = bar[id];
-          buffer.array.set(data.subarray(a + 3, a + 7), k + 4);
-          k += 8;
-        }
-        bowGradient(data, index, j, buffer.array, k);
-        k += 2;
+      for (let j = i; j < i + 6; j++) {
+        const id = index[j], a = id * 7;
+        buffer.array.set(data.subarray(a, a + 3), k);
+        buffer.array[k + 3] = bar[id];
+        buffer.array.set(data.subarray(a + 3, a + 7), k + 4);
+        buffer.array[k + 8] = gradient[2 * id];
+        buffer.array[k + 9] = gradient[2 * id + 1];
+        k += 10;
       }
     }
     fine.geometry.instanceCount = count;

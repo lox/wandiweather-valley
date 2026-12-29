@@ -237,7 +237,7 @@ test('even the cut bank has small inlets where there is no point bar', () => {
   assert.ok(Math.max(...widths) - Math.min(...widths) > 0.55, 'twenty metres of straight-cut edge looks like a canal');
 });
 
-function bendGradient(outer, inner) {
+function bend(outer, inner) {
   const data = Float32Array.from([
     3, 20, 0,     3, 0, 2.2, 2,  -3, 20, 0,     -3, 0, 2.2, 2,
     3, 20, outer, 3, 4, 2.2, 2,  -3, 20, inner, -3, 4, 2.2, 2,
@@ -245,23 +245,56 @@ function bendGradient(outer, inner) {
   const index = Uint32Array.from([0, 1, 2, 1, 3, 2]);
   const river = waterMesh({ data, index, bar: new Float32Array(4) }, {}, {}, {});
   river.refine([0]);
-  return river.children[0].geometry.getAttribute('bowGradient');
+  return river.children[0].geometry;
+}
+
+function slope(geometry, triangle, corner) {
+  const g = geometry.getAttribute('bow' + corner);
+  return [g.getX(triangle), g.getY(triangle)];
 }
 
 test('even in a uniform wake the bow wave tilts along both banks of a bend', () => {
   // Four seconds between sections along both banks, but the outside
   // bank runs ten metres to the inside bank's six. Both span 28 radians.
-  const gradient = bendGradient(10, 6);
-  for (const [triangle, length] of [[0, 10], [1, 6]]) {
-    assert.ok(Math.abs(gradient.getY(triangle) * length - 28) < 1e-5);
+  const near = bend(10, 6);
+  for (const [[x, z], length] of [[slope(near, 0, 'A'), 10], [slope(near, 1, 'B'), 6]]) {
+    assert.ok(Math.abs(z * length - 28) < 1e-5);
     // The shared diagonal crosses six metres and advances four seconds.
-    assert.ok(Math.abs(6 * gradient.getX(triangle) + 10 * gradient.getY(triangle) - 49) < 1e-5);
+    assert.ok(Math.abs(6 * x + 10 * z - 49) < 1e-5);
   }
 });
 
-test('a pinched bank leaves the static wake slope at the join', () => {
-  const gradient = bendGradient(8, 1e-9);
-  assert.deepEqual([gradient.getX(1), gradient.getY(1)], [0, 0]);
+test('the travelling wake has one slope along the shared diagonal of a bend', () => {
+  const near = bend(10, 6);
+  // Both ends match, so every interpolated sample along the edge matches.
+  assert.deepEqual(slope(near, 0, 'B'), slope(near, 1, 'A'));
+  assert.deepEqual(slope(near, 0, 'C'), slope(near, 1, 'C'));
+  // Area weighting blends the southward phase rates of 28/10 and 28/6.
+  assert.equal(slope(near, 0, 'B')[1], 3.5);
+});
+
+test('a pinched bank contributes no spurious slope at the join', () => {
+  const near = bend(8, 1e-9);
+  assert.deepEqual(slope(near, 1, 'B'), [0, 0]);
+  assert.deepEqual(slope(near, 1, 'C'), slope(near, 0, 'A'));
+});
+
+test('wake slopes include adjoining reaches outside the window and ignore coincident creeks', () => {
+  const data = [];
+  // A second creek starts at the same coordinates but travels twice as fast.
+  for (const [z, time] of [[0, 0], [8, 4], [16, 12], [8, 0], [16, 4]]) {
+    for (const x of [3, -3]) data.push(x, 20, z, x, time, 2.2, 2);
+  }
+  const index = Uint32Array.from([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 6, 7, 8, 7, 9, 8]);
+  const river = waterMesh({ data: Float32Array.from(data), index, bar: new Float32Array(10) }, {}, {}, {});
+  const near = river.children[0].geometry;
+  river.refine([0]);
+  const outer = slope(near, 0, 'C'), inner = slope(near, 1, 'B');
+  assert.ok(outer[1] > 3.5 && outer[1] < 7);
+  river.refine([6, 12]);
+  assert.deepEqual(slope(near, 0, 'A'), outer);
+  assert.deepEqual(slope(near, 0, 'B'), inner);
+  assert.equal(slope(near, 2, 'A')[1], 3.5);
 });
 
 test('nearby wave geometry replaces each selected reach exactly once and leaves ponds intact', () => {
