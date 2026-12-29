@@ -84,7 +84,7 @@ void main() {
   vec3 across = (dx * uy.y - dy * ux.y) * sign(det), down = (dy * ux.x - dx * uy.x) * sign(det);
   across /= max(length(across), 1e-9); down /= max(length(down), 1e-9);
   float cloud = cloudSun(vWorld), sun = ridgeSun(vWorld.xz, 3.0) * cloud;
-  float gloss = 0.0, ao = vTint.a * vOpen; vec2 bump = vec2(0.0); vec3 dapple = vec3(0.0);
+  float gloss = 0.0, sheen = 0.45, ao = vTint.a * vOpen; vec2 bump = vec2(0.0); vec3 dapple = vec3(0.0);
   float stain = valueNoise(uv * vec2(1.7, 0.35) + seed * 91.0);
   if (material == 0 || material == 3) { // corrugated iron, ribs running down the sheet
     float period = material == 0 ? 0.076 : 0.19, rib = seen(period, px);
@@ -129,7 +129,19 @@ void main() {
   } else if (material == 4) { // sawn timber, grain along it
     float g = valueNoise(vec2(uv.x * 1.6, uv.y * 46.0) + seed * 9.0);
     albedo *= mix(1.0, 0.7 + 0.6 * g, seen(0.03, px)) * (0.85 + 0.3 * valueNoise(uv * vec2(0.6, 7.0)));
-    if (opening == 0) { float board = fract(uv.y / 0.14); albedo *= 1.0 - 0.6 * smoothstep(0.06, 0.0, min(board, 1.0 - board)) * seen(0.14, px); }
+    if (opening == 0 && vUv.w == 0.0) { // Chinese Swing Bridge, lengthwise boards beneath wire grip
+      float crossway = uv.y - 0.5 * vUv.z, board = crossway / 0.14 + 0.5;
+      float width = length(vec2(ux.y, uy.y)), joint = min(fract(board), 1.0 - fract(board));
+      float tone = hash1(uint(floor(board) + 32.0));
+      float edge = 1.0 - smoothstep(0.01, 0.065 + width * 2.0, joint);
+      float visible = 1.0 - smoothstep(0.025, 0.077, width);
+      albedo *= mix(1.0, (0.68 + 0.64 * tone) * (1.0 - 0.62 * edge), visible);
+      bump.y = visible * (0.14 * (tone - 0.5) + 0.24 * edge * sign(fract(board) - 0.5));
+      vec2 grid = fract(vec2(uv.x + crossway, uv.x - crossway) / 0.055);
+      float wire = 1.0 - smoothstep(0.01, 0.065, min(abs(grid.x - 0.5), abs(grid.y - 0.5)));
+      albedo *= 1.0 - 0.42 * mix(0.14, wire, 1.0 - smoothstep(0.007, 0.021, px));
+      sheen += visible * (0.30 * stain - 0.34 * edge);
+    } else if (opening == 0) { float board = fract(uv.y / 0.14); albedo *= 1.0 - 0.6 * smoothstep(0.06, 0.0, min(board, 1.0 - board)) * seen(0.14, px); }
     else { // or whole, silvered by the weather with the red wood showing here and there, and cracked along the grain
       albedo *= mix(vec3(1.0), vec3(1.5, 0.92, 0.55), 0.8 * (1.0 - lit) * smoothstep(0.6, 0.95, valueNoise(uv * vec2(0.7, 5.0) + seed * 31.0)));
       albedo *= 1.0 - 0.65 * smoothstep(0.80, 0.93, valueNoise(vec2(uv.x * 1.1, uv.y * 27.0) + seed * 5.0)) * seen(0.04, px);
@@ -167,7 +179,9 @@ void main() {
   } else if (material == 13) glow = vec3(1.0, 0.72, 0.38) * uNightLights * 16.0;
   else if (material == 9) { // the road's own seal, carried over a bridge with its lines, and shaded as the road is
     Cover c = coverNear(vWorld.xz, px); ao = skyUnder(c); dapple = leafLight(c, sun);
-    vec3 a = pow(textureGrad(uGroundA, vec3(vWorld.xz / 2.6, 5.0), dx.xz / 2.6, dy.xz / 2.6).rgb, vec3(2.2)) / uGroundMean[5];
+    bool gravel = vUv.w == 0.0;
+    float scale = gravel ? 1.6 : 2.6;
+    vec3 a = pow(textureGrad(uGroundA, vec3(vWorld.xz / scale, gravel ? 4.0 : 5.0), dx.xz / scale, dy.xz / scale).rgb, vec3(2.2)) / (gravel ? uGroundMean[4] : uGroundMean[5]);
     albedo *= mix(vec3(dot(a, vec3(0.3, 0.55, 0.15))), a, 0.55) * mix(0.875, 1.125, valueNoise(vWorld.xz * 0.045 + 9.0));
     if (vInfo.z > 0.5) albedo = mix(albedo, vec3(0.62, 0.61, 0.57), 0.85 * roadLines(int(vInfo.z + 0.5), abs(uv.x - vUv.w), vUv.z, uv.y, px));
   }
@@ -227,7 +241,7 @@ void main() {
   vec3 under = skyLight(n, bounce); albedo *= mix(vec3(1.0), dot(under, vec3(0.3, 0.5, 0.2)) / max(under, vec3(1e-6)), 0.6 * max(-n.y, 0.0));
   glow += albedo * vec3(1.0, 0.60, 0.29) * uNightLights * vLamp;
   if (cloth) glow += albedo * 0.4 * (uSunLight / PI * max(-dot(n, uSunDir), 0.0) * sun + skyLight(-n, bounce)); // light comes through cloth
-  o = lightSurface(albedo, n, toEye, sun, ao, gloss, uWet * 0.45 * max(n.y, 0.0), bounce, albedo * dapple + glow);
+  o = lightSurface(albedo, n, toEye, sun, ao, gloss, uWet * sheen * max(n.y, 0.0), bounce, albedo * dapple + glow);
 }`;
 
 const THIN_COMMON = /* glsl */ `

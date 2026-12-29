@@ -318,6 +318,13 @@ vec4 lightSurface(vec3 albedo, vec3 n, vec3 toEye, float sun, float open, float 
 }
 `;
 
+// The same patches guide the grass blades and the colour left between them.
+export const SWARD_GLSL = /* glsl */ `
+float swardPatch(vec2 xz) {
+  return valueNoise(xz * 0.16) * 0.6 + valueNoise(xz * 0.7) * 0.4;
+}
+`;
+
 export const BRACKEN_GLSL = /* glsl */ `
 // How much of the ground bracken covers. It comes in stands, thickest in damp
 // forest; share is how much of it there is in this kind of country.
@@ -391,7 +398,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LAMP_GLSL}${MAP_GLSL}
 uniform sampler2D uGroundMap;
-${COVER_GLSL}${PAINT_GLSL}${BOUNCE_LIGHT_GLSL}${SURFACE}${TREETOP_GLSL}${CANOPY_SUN_GLSL}${BRACKEN_GLSL}${SHADOW_GLSL}
+${COVER_GLSL}${PAINT_GLSL}${BOUNCE_LIGHT_GLSL}${SURFACE}${TREETOP_GLSL}${CANOPY_SUN_GLSL}${BRACKEN_GLSL}${SWARD_GLSL}${SHADOW_GLSL}
 in vec4 vBounce;
 in vec3 vWorld; in vec2 vShell, vRoots;
 uniform vec3 uCamera, uGroundMean[8];
@@ -533,6 +540,15 @@ void main() {
         made *= mix(vec3(1.0), vec3(0.57, 0.84, 0.62), regrowth * felled * visible);
         made *= 1.0 + amount * clamp(0.65 * clumps + marks + rows, -0.61, 0.78);
         shift += 0.38 * amount * vec2(marks, clumps - rows);
+      }
+      // Dry paddocks can read as soil in the survey. Keep the short growth
+      // visible on final approach, after the broad field marks fade away.
+      if (c.weight[5] > 0.0 && footprint < 0.8) {
+        float growth = swardPatch(xz);
+        float stubble = fbm(xz * 2.4, footprint * 2.4) - 0.5;
+        float cover = c.weight[5] * (1.0 - smoothstep(0.24, 0.8, footprint));
+        vec3 tufts = mix(vec3(1.08, 1.05, 1.0), vec3(0.63, 0.76, 0.54), smoothstep(0.42, 0.82, growth + 0.4 * stubble));
+        made *= mix(vec3(1.0), tufts * (1.0 + 0.76 * stubble), cover);
       }
       // Bracken too far off to draw plant by plant.
       float share = min(0.95, 0.4 * c.weight[8] + 0.95 * c.weight[9] + 0.22 * c.weight[10] + 0.35 * c.weight[12] + 0.25 * c.weight[6] + 0.12 * c.weight[7]);
