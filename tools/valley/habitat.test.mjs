@@ -143,10 +143,8 @@ test('the two lower hips of the hall stop visible rain without extending the aco
   const rain = new Rain(habitat);
   rain.set(2);
   rain.shelter({ x: 0, y: 20, z: 0 });
-  const { width, data } = rain.roof.value.image;
-  const cell = d => Math.floor((0.5 + d * rain.grid.value.z) * width);
   for (const [x, edge] of [[6, -4.75], [-6, -0.2]]) {
-    const height = z => data[cell(x) + width * cell(z)];
+    const height = z => rain.roofAt(x, 20, z);
     assert.equal(height(edge + 0.15), 0);
     // A 24% pitch from the lip, 0.92 m above the site datum.
     for (const inset of [0.15, 1]) {

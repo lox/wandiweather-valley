@@ -13,8 +13,7 @@ const SPEED_STEPS = 64;
 const PERIOD = NEAR.map((size, i) => size * FAR[i] * SPEED_STEPS);
 const SPAN = 48, SCALE = 8, SIZE = SPAN * SCALE;
 
-// The CPU and vertex shader use the same seeds so a roof hit follows the
-// right drop, even when the number of visible streaks changes.
+// Each drop keeps its seed even when the number of visible streaks changes.
 function seeds() {
   const data = new Float32Array(COUNT * 4);
   for (let i = 0; i < COUNT; i++) {
@@ -28,20 +27,8 @@ function seeds() {
 
 function dropAt(seed, span, travel, eye) {
   const at = seed * span * 3.7 + travel;
-  return at - span * (Math.floor((at - eye) / span) + 0.5);
+  return Math.fround(at - span * (Math.floor((at - eye) / span) + 0.5));
 }
-
-const SHELTER_GLSL = /* glsl */ `
-uniform sampler2D uRoof; uniform vec3 uRoofGrid; uniform vec4 uRoofPath;
-bool sheltered(vec3 world, float vStart) {
-  if (uRoofGrid.z == 0.0) return false;
-  // The drop and the point where its path hits the roof share a texel.
-  vec2 path = (world.xz + world.y * uRoofPath.xy) * uRoofPath.zw;
-  vec2 uv = (path - uRoofGrid.xy) * uRoofGrid.z + 0.5;
-  float roof = textureLod(uRoof, uv, 0.0).r;
-  return world.y <= roof && roof <= vStart;
-}
-`;
 
 // Look along the rain at each convex face, filling between its edges one row
 // at a time. Keep extra heights only where panels overlap: the wind
@@ -81,16 +68,16 @@ function paintRoof(face, x, z, pixels, lower) {
 export class Rain {
   constructor(habitat) {
     this.habitat = habitat;
-    this.roof = uniform(null);
+    this.roof = null;
+    this.hasRoof = false;
     this.lower = new Map();
-    this.path = uniform(vec4());
-    this.grid = uniform(vec3(NaN, NaN, 0));
+    this.path = vec4();
+    this.grid = vec2(NaN, NaN);
     this.amount = uniform(0); // share of the streaks in use
     this.velocity = uniform(vec3(0, -9, 0)); // metres a second
-    this.displacement = uniform(vec3());
+    this.displacement = vec3();
     this.step = vec3();
-    this.lastEye = null;
-    this.hasHits = false;
+    this.started = false;
     this.depth = uniform(null);
     this.pixel = uniform(1);
     this.projection = uniform(null);
@@ -101,57 +88,55 @@ export class Rain {
     g.setIndex([0, 1, 2, 1, 3, 2]);
     g.instanceCount = 0;
     g.setAttribute('seed', seeds());
-    // Negative after impact, positive for a lower awning clipping the streak.
-    g.setAttribute('impact', new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1).setUsage(THREE.DynamicDrawUsage));
+    // World position and the roof where this streak ends. A negative
+    // height means the drop already landed, zero means open sky.
+    g.setAttribute('drop', new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(THREE.DynamicDrawUsage));
     this.mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
         ...pick('uCamera', 'uSH', 'uSunDir', 'uSunLight', 'uFarZ', 'uCloudy'),
         uViewProj: this.projection, uDepthOffset: this.depthOffset, uOutput: this.output,
-        uRoof: this.roof, uRoofGrid: this.grid, uRoofPath: this.path,
-        uVelocity: this.velocity, uDisplacement: this.displacement, uDepth: this.depth, uPerRadian: this.pixel,
+        uVelocity: this.velocity, uDepth: this.depth, uPerRadian: this.pixel,
       },
       vertexShader: `${HEADER}${LIGHT_GLSL}
-in vec3 position; in vec4 seed; in float impact;
-flat out float vStart, vLower;
-uniform mat4 uViewProj; uniform vec3 uCamera, uVelocity, uDisplacement;
+in vec3 position; in vec4 seed, drop;
+flat out float vRoof;
+uniform mat4 uViewProj; uniform vec3 uCamera, uVelocity;
 uniform float uPerRadian, uCloudy;
-out vec3 vColour, vDrop; out float vAlpha; out float vAcross;
+out vec3 vColour; out float vHeight, vAlpha, vAcross;
 void main() {
   gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
-  if (impact < 0.0) return;
-  vLower = impact;
+  if (drop.w < 0.0) return;
+  vRoof = drop.w;
   vec3 r = seed.xyz;
-  vec3 box = mix(vec3(${NEAR}), vec3(${FAR}), step(0.35, r.x * 1.7 - floor(r.x * 1.7)));
+  float span = mix(${NEAR[0]}.0, ${FAR[0]}.0, step(0.35, fract(r.x * 1.7)));
   float factor = seed.w;
   vec3 v = uVelocity * factor;
   float speed = -v.y;
-  // Wrap the drops round the eye.
-  vec3 p = mod(r * box * 3.7 + uDisplacement * factor - uCamera, box) - 0.5 * box;
+  vec3 p = drop.xyz - uCamera;
   float eye = length(p);
-  if (eye <= 0.6 || eye >= 0.52 * box.x) return;
-  vStart = uCamera.y + p.y;
+  if (eye <= 0.6 || eye >= 0.52 * span) return;
   vec3 along = normalize(v);
   float stretch = (0.012 + 0.012 * r.z) * speed + 0.03;
   vec3 side = normalize(cross(along, p));
   float wide = 0.0016, least = 0.55 * eye / uPerRadian;
   p += along * stretch * position.y + side * position.x * max(wide, least);
-  vDrop = uCamera + p;
-  vAlpha = min(1.0, wide / least) * smoothstep(0.6, 4.0, eye) * smoothstep(0.52, 0.36, eye / box.x) * 0.20;
+  vHeight = uCamera.y + p.y;
+  vAlpha = min(1.0, wide / least) * smoothstep(0.6, 4.0, eye) * smoothstep(0.52, 0.36, eye / span) * 0.20;
   vAcross = position.x;
   vColour = (skyLight(normalize(vec3(p.x, 1.5, p.z))) * 0.9 + uSunLight * 0.02 * (1.0 - uCloudy));
   gl_Position = uViewProj * vec4(p, 1.0);
 }`,
-      fragmentShader: `${HEADER}${SHELTER_GLSL}
-in vec3 vColour, vDrop; in float vAlpha; in float vAcross;
-flat in float vStart, vLower;
+      fragmentShader: `${HEADER}
+in vec3 vColour; in float vHeight, vAlpha, vAcross;
+flat in float vRoof;
 uniform sampler2D uDepth;
 uniform float uFarZ;
 uniform vec2 uOutput, uDepthOffset;
 out vec4 o;
 void main() {
   // Test the whole slanted streak, including a crossing between endpoints.
-  if (vDrop.y <= vLower || sheltered(vDrop, vStart)) discard;
+  if (vRoof > 0.0 && vHeight <= vRoof) discard;
   vec2 uv = gl_FragCoord.xy / uOutput + uDepthOffset;
   float depth = textureLod(uDepth, uv, 0.0).r;
   if (uFarZ == 0.0 ? depth > gl_FragCoord.z : depth < gl_FragCoord.z) discard;
@@ -180,18 +165,18 @@ void main() {
   advance(dt) {
     if (!this.amount.value) return;
     this.step.addScaledVector(this.velocity.value, dt);
-    const d = this.displacement.value.addScaledVector(this.velocity.value, dt);
+    const d = this.displacement.addScaledVector(this.velocity.value, dt);
     d.x %= PERIOD[0];
     d.y %= PERIOD[1];
     d.z %= PERIOD[2];
   }
 
   // Drops fade by 20 m. Snap the 48 m patch in 8 m steps so the roof
-  // stays fixed in the world and looking around never triggers an upload.
+  // stays fixed in the world and looking around never repaints the grid.
   shelter(eye) {
-    const grid = this.grid.value, path = this.path.value, v = this.velocity.value;
+    const grid = this.grid, path = this.path, v = this.velocity.value;
     // Snap only the shelter slope. Its error over 20 m stays below half
-    // a texel, avoiding a new texture for every weather interpolation.
+    // a cell, avoiding a grid repaint for every weather interpolation.
     const slope = speed => Math.round(256 * speed / -v.y) / 256;
     const dx = slope(v.x), dz = slope(v.z);
     // Normalise each projection axis so the whole 20 m sphere still fits
@@ -201,14 +186,14 @@ void main() {
     const z = Math.round((eye.z + eye.y * dz) * sz / 8) * 8;
     if (x === grid.x && z === grid.y && dx === path.x && dz === path.y) return;
     path.set(dx, dz, sx, sz);
-    grid.set(x, z, 0);
+    grid.set(x, z);
+    this.hasRoof = false;
+    this.lower.clear();
     // Query the full snapped patch so every ray stays valid until it moves.
     const faces = this.habitat.nearbyRoofs(x / sx, z / sz, dx, dz, SPAN / (2 * sx), SPAN / (2 * sz));
     if (!faces.length) return;
-    const roof = this.roof.value ??= new THREE.DataTexture(new Float32Array(SIZE * SIZE), SIZE, SIZE, THREE.RedFormat, THREE.FloatType);
-    const pixels = roof.image.data;
+    const pixels = this.roof ??= new Float32Array(SIZE * SIZE);
     pixels.fill(0);
-    this.lower.clear();
     const projected = new Float64Array(12);
     for (const face of faces) {
       for (let i = 0; i < 12; i += 3) {
@@ -217,54 +202,53 @@ void main() {
         projected[i + 1] = y;
         projected[i + 2] = (face[i + 2] + y * dz) * sz;
       }
-      if (paintRoof(projected, x, z, pixels, this.lower)) grid.z = 1 / SPAN;
+      if (paintRoof(projected, x, z, pixels, this.lower)) this.hasRoof = true;
     }
-    if (grid.z) roof.needsUpdate = true;
   }
 
   // Look only as high as the drop was at the start of the step. If
   // it already missed the top panel, clip the streak at the next one.
-  impactAt(x, y, z, ceiling) {
-    const grid = this.grid.value, path = this.path.value;
-    if (!grid.z) return 0;
+  roofAt(x, y, z, ceiling = Infinity) {
+    if (!this.hasRoof) return 0;
+    const grid = this.grid, path = this.path;
     const u = Math.floor(((x + y * path.x) * path.z - grid.x + SPAN / 2) * SCALE);
     const v = Math.floor(((z + y * path.y) * path.w - grid.y + SPAN / 2) * SCALE);
     if (u < 0 || u >= SIZE || v < 0 || v >= SIZE) return 0;
-    const cell = v * SIZE + u, roof = this.roof.value.image.data[cell];
-    if (roof <= ceiling) return roof && y <= roof ? -1 : 0;
+    const cell = v * SIZE + u, roof = this.roof[cell];
+    if (roof <= ceiling) return roof;
     const lower = this.lower.get(cell);
     if (!lower) return 0;
     let next = 0;
     for (const h of lower) if (h <= ceiling) next = Math.max(next, h);
-    return next && y <= next ? -1 : next;
+    return next;
   }
 
-  // The projected roof lies on this step's ray. Once a drop has passed
-  // roof height a new wind cannot undo a hit or turn a miss into one.
+  // Wrap once and test the exact float32 positions we send to the GPU.
+  // Wrapping accumulated travel again in the shader can move a drop
+  // across a roof edge after a long shower.
   crossings(eye) {
-    const previous = this.lastEye, d = this.displacement.value, step = this.step;
-    if (this.grid.value.z || this.hasHits) {
-      const { seed, impact } = this.mesh.geometry.attributes;
-      const r = seed.array, stops = impact.array;
-      let hits = false;
-      for (let i = 0; i < COUNT; i++) {
-        const k = 4 * i, speed = r[k + 3];
-        const box = r[k] * 1.7 % 1 < 0.35 ? NEAR : FAR;
-        const x = dropAt(r[k], box[0], d.x * speed, eye.x);
-        const y = dropAt(r[k + 1], box[1], d.y * speed, eye.y);
-        const z = dropAt(r[k + 2], box[2], d.z * speed, eye.z);
-        // A wrap replaces the drop. Trace the incoming one from above.
-        const lastY = y - step.y * speed;
-        const fresh = !previous || Math.abs(lastY - previous.y) >= box[1] / 2 ||
-          Math.abs(x - step.x * speed - previous.x) >= box[0] / 2 ||
-          Math.abs(z - step.z * speed - previous.z) >= box[2] / 2;
-        if (fresh || stops[i] >= 0) stops[i] = this.impactAt(x, y, z, fresh ? Infinity : lastY);
-        if (stops[i]) hits = true;
+    const { seed, drop } = this.mesh.geometry.attributes;
+    const r = seed.array, p = drop.array, d = this.displacement, step = this.step;
+    for (let k = 0; k < p.length; k += 4) {
+      const speed = r[k + 3], box = r[k] * 1.7 % 1 < 0.35 ? NEAR : FAR;
+      const x = dropAt(r[k], box[0], d.x * speed, eye.x);
+      const y = dropAt(r[k + 1], box[1], d.y * speed, eye.y);
+      const z = dropAt(r[k + 2], box[2], d.z * speed, eye.z);
+      // A wrap replaces the drop. Otherwise only a roof crossed since
+      // the previous position can catch it, even after a change of wind.
+      const fresh = !this.started || Math.abs(y - p[k + 1] - step.y * speed) > box[1] / 2 ||
+        Math.abs(x - p[k] - step.x * speed) > box[0] / 2 ||
+        Math.abs(z - p[k + 2] - step.z * speed) > box[2] / 2;
+      if (fresh || p[k + 3] >= 0) {
+        const roof = this.roofAt(x, y, z, fresh ? Infinity : p[k + 1]);
+        p[k + 3] = roof && y <= roof ? -1 : roof;
       }
-      this.hasHits = hits;
-      impact.needsUpdate = true;
+      p[k] = x;
+      p[k + 1] = y;
+      p[k + 2] = z;
     }
-    (this.lastEye ??= vec3()).copy(eye);
+    drop.needsUpdate = true;
+    this.started = true;
     step.set(0, 0, 0);
   }
 

@@ -45,18 +45,18 @@ test('changing wind and rain after ten minutes only affects the next step', () =
   const rain = new Rain();
   rain.set(1, [5, -2]);
   rain.advance(600);
-  const { uVelocity, uDisplacement } = rain.mesh.material.uniforms;
-  const before = uDisplacement.value.clone();
+  const { uVelocity } = rain.mesh.material.uniforms;
+  const before = rain.displacement.clone();
   assert.ok(before.distanceTo(uVelocity.value.clone().multiplyScalar(600)) < 1e-9);
   rain.set(2, [5.1, -2.1]);
-  assert.ok(uDisplacement.value.equals(before));
+  assert.ok(rain.displacement.equals(before));
   rain.advance(1 / 60);
-  const step = uDisplacement.value.clone().sub(before);
+  const step = rain.displacement.clone().sub(before);
   assert.ok(step.distanceTo(uVelocity.value.clone().divideScalar(60)) < 1e-9);
   rain.set(0, [10, 5]);
-  const dry = uDisplacement.value.clone();
+  const dry = rain.displacement.clone();
   rain.advance(3600);
-  assert.ok(uDisplacement.value.equals(dry));
+  assert.ok(rain.displacement.equals(dry));
 });
 
 test('a long downpour wraps every drop speed by whole spans of both rain boxes', () => {
@@ -64,8 +64,8 @@ test('a long downpour wraps every drop speed by whole spans of both rain boxes',
   rain.set(13, [-12, 17]);
   const day = 24 * 3600;
   rain.advance(day);
-  const { uVelocity, uDisplacement } = rain.mesh.material.uniforms;
-  const shift = uDisplacement.value.toArray();
+  const { uVelocity } = rain.mesh.material.uniforms;
+  const shift = rain.displacement.toArray();
   const travel = uVelocity.value.clone().multiplyScalar(day).toArray();
   for (const box of [[7, 9, 7], [38, 26, 38]]) {
     for (let axis = 0; axis < 3; axis++) {
@@ -78,29 +78,52 @@ test('a long downpour wraps every drop speed by whole spans of both rain boxes',
   }
 });
 
+test('rendered rain and recorded hits agree at the eave after 14 km of drift', () => {
+  const rain = new Rain({ nearbyRoofs: () => [[1, 24, -3, 4, 24, -3, 4, 24, 3, 1, 24, 3]] });
+  const { geometry, material } = rain.mesh;
+  const { seed, drop } = geometry.attributes;
+  frame.uCamera.value.set(2, 23, 0);
+  // The first drop wraps to x=0.99999999, which the GPU sees as 1.
+  // Its neighbour is just far enough outside the roof to keep falling.
+  for (let i = 0; i < 2; i++) seed.setXYZW(i, 0.5 - i * 0.000001, 37.1 / (26 * 3.7), 19 / (38 * 3.7), 1);
+  rain.set(13);
+  const fall = -rain.velocity.value.y;
+  const seconds = 400 * 26 / fall;
+  rain.set(13, [(380 * 38 - 12.3 - 1e-8) / (0.8 * seconds), 0]);
+  rain.advance(seconds);
+  rain.set(13);
+  const draw = () => rain.draw(gpu, output, null, view());
+  draw();
+  assert.equal(drop.getX(0), 1);
+  assert.ok(drop.getX(1) < 1 && drop.getX(1) > 0.999);
+  assert.deepEqual([drop.getW(0), drop.getW(1)], [24, 0], 'only the first streak clips to the eave');
+  rain.advance(0.2 / fall);
+  draw();
+  assert.deepEqual([drop.getW(0), drop.getW(1)], [-1, 0], 'the clipped drop is caught');
+  rain.advance(0.2 / fall);
+  draw();
+  assert.equal(drop.getW(0), -1, 'it stays gone below the roof');
+  assert.match(material.vertexShader, /drop\.xyz - uCamera/);
+  assert.doesNotMatch(material.vertexShader, /uDisplacement/);
+  assert.doesNotMatch(material.fragmentShader, /textureLod\(uRoof/);
+});
+
 test('rain can blow under the windward eave while the roof shelters its lee', () => {
   const faces = [[0, 24, -4, 4, 24, -4, 4, 24, 4, 0, 24, 4]];
-  const rain = new Rain({ nearbyRoofs: () => faces });
-  const { uRoof, uRoofGrid, uRoofPath } = rain.mesh.material.uniforms;
+  let queries = 0;
+  const rain = new Rain({ nearbyRoofs() { queries++; return faces; } });
   const draw = wind => {
     frame.uCamera.value.set(2, 20, 0);
     rain.set(13, [wind, 0]);
     rain.draw(gpu, output, null, view());
   };
-  const covered = (x, y) => {
-    const { width, data } = uRoof.value.image;
-    const g = uRoofGrid.value, p = uRoofPath.value;
-    const col = Math.floor((0.5 + ((x + y * p.x) * p.z - g.x) * g.z) * width);
-    const row = Math.floor((0.5 - g.y * g.z) * width);
-    return y <= data[row * width + col];
-  };
+  const covered = (x, y) => y <= rain.roofAt(x, y, 0);
   draw(7.5); // about two metres across in a four-metre fall
   assert.ok(!covered(1, 20), 'the drop entered below the windward edge');
   assert.ok(covered(3, 20) && covered(5, 20), 'the roof also shelters beyond the downwind wall');
   assert.ok(!covered(3, 25), 'the drop is still above the roof');
-  const version = uRoof.value.version;
   draw(7.50001);
-  assert.equal(uRoof.value.version, version, 'sub-texel weather changes reuse the projection');
+  assert.equal(queries, 1, 'sub-texel weather changes reuse the projection');
   draw(-7.5);
   assert.ok(covered(1, 20) && !covered(3, 20), 'reversing the wind moves shelter to the other side');
 });
@@ -122,14 +145,14 @@ test('a wind reversal cannot bring back a drop that struck an awning or catch on
   };
   wind(1);
   // Seed far-box drops at fixed world positions, without any wrap on the approach.
-  const { seed, impact } = geometry.attributes;
+  const { seed, drop } = geometry.attributes;
   const place = (i, x, y, speed = 1) => seed.setXYZW(i, (x + 19 + 38) / (38 * 3.7),
     (y + 13) / (26 * 3.7), 19 / (38 * 3.7), speed);
   place(0, 3.25, 25);
   place(1, -0.75, 25);
   place(2, 3, 27);
   draw();
-  const hits = () => Array.from(impact.array.slice(0, 3), h => Number(h < 0));
+  const hits = () => [0, 1, 2].map(i => Number(drop.getW(i) < 0));
   assert.deepEqual(hits(), [0, 0, 0]);
   fall(2);
   assert.deepEqual(hits(), [1, 0, 0]);
@@ -140,29 +163,29 @@ test('a wind reversal cannot bring back a drop that struck an awning or catch on
   assert.deepEqual(hits(), [1, 0, 1], 'the third drop crossed under the new wind');
   fall(14);
   assert.deepEqual(hits(), [0, 0, 0], 'the recycled drops start above the roof');
-  assert.match(material.vertexShader, /if \(impact < 0\.0\) return/);
-  assert.match(material.fragmentShader, /roof <= vStart/);
+  assert.match(material.vertexShader, /if \(drop\.w < 0\.0\) return/);
+  assert.match(material.fragmentShader, /vHeight <= vRoof/);
 });
 
 test('a drop that missed an upper roof can still strike a lower awning as the wind dies', () => {
   const face = y => [0, y, -3, 4, y, -3, 4, y, 3, 0, y, 3];
   const rain = new Rain({ nearbyRoofs: () => [face(24), face(26)] });
   frame.uCamera.value.set(2, 23, 0);
-  const { seed, impact } = rain.mesh.geometry.attributes;
+  const { seed, drop } = rain.mesh.geometry.attributes;
   seed.setXYZW(0, (57 - 1.5) / (38 * 3.7), 40 / (26 * 3.7), 19 / (38 * 3.7), 1);
   const fall = metres => {
     rain.advance(metres / -rain.velocity.value.y);
     rain.draw(gpu, output, null, view());
-    return impact.getX(0);
+    return drop.getW(0);
   };
   rain.set(13);
   rain.set(13, [-rain.velocity.value.y / 0.8, 0]);
   fall(0);
-  assert.equal(fall(2), 0, 'the drop missed the high roof by half a metre');
+  assert.equal(fall(2), 24, 'after missing the high roof by half a metre, only the lower one lies ahead');
   rain.set(13);
   assert.equal(fall(0.9), 24, 'clip the streak to the awning just below');
   assert.equal(fall(1.1), -1, 'the lower roof still catches it');
-  assert.match(rain.mesh.material.fragmentShader, /vDrop.y <= vLower/);
+  assert.match(rain.mesh.material.vertexShader, /vRoof = drop\.w/);
 });
 
 test('streaks stop at a sloping veranda while rain falls just outside and above it', () => {
@@ -181,14 +204,7 @@ test('streaks stop at a sloping veranda while rain falls just outside and above 
     frame.uCamera.value.set(x, 22, z);
     rain.draw(gpu, output, null, view());
   };
-  const { uRoofGrid, uRoof } = rain.mesh.material.uniforms;
-  const height = (x, z) => {
-    const grid = uRoofGrid.value;
-    if (!grid.z) return 0;
-    const { width, data } = uRoof.value.image;
-    const cell = d => Math.floor((0.5 + d * grid.z) * width);
-    return data[cell(x - grid.x) + width * cell(z - grid.y)];
-  };
+  const height = (x, z) => rain.roofAt(x, 22, z);
   draw(125, -2);
   const pitch = height(128, -2);
   assert.ok(Math.abs(pitch - 25) < 0.05, 'midway between 24 and 26 m');
@@ -200,9 +216,11 @@ test('streaks stop at a sloping veranda while rain falls just outside and above 
   assert.ok(Math.abs(height(138.75, -2) - 24.625) < 0.04, 'rain reaches the pitch below ridge height');
   assert.ok(height(136.75, -2) > 24, 'the eave shelters the ground outside the wall');
   assert.equal(height(140, -2), 0);
-  const version = uRoof.value.version;
+  const lookup = rain.habitat.nearbyRoofs.bind(rain.habitat);
+  let queries = 0;
+  rain.habitat.nearbyRoofs = (...args) => { queries++; return lookup(...args); };
   draw(125, -2);
-  assert.equal(uRoof.value.version, version, 'no texture upload while looking around');
+  assert.equal(queries, 0, 'no repaint while looking around');
   draw(136, -6);
   assert.equal(height(128, -2), pitch, 'walking past a tile edge keeps the roof in place');
   draw(-700, 300);
@@ -220,11 +238,6 @@ test('an upwind roof keeps sheltering distant drops across a camera cell boundar
   rain.set(13, [15.25, 0]); // close to one metre east per metre of fall
   for (const x of [127.9, 128.1]) {
     rain.shelter({ x, y: 122, z: 64 });
-    const g = rain.grid.value, p = rain.path.value;
-    assert.ok(g.z, `missing upwind roof at x=${x}`);
-    const { width, data } = rain.roof.value.image;
-    const u = Math.floor((0.5 + ((111 + 122 * p.x) * p.z - g.x) * g.z) * width);
-    const v = Math.floor((0.5 + (64 - g.y) * g.z) * width);
-    assert.equal(data[v * width + u], 134);
+    assert.equal(rain.roofAt(111, 122, 64), 134, `missing upwind roof at x=${x}`);
   }
 });

@@ -125,13 +125,10 @@ test('shop roofs and awnings stop rain at the outer edge while mapped footprints
   for (const [z, wall, top] of [[69, -11.8, 304.88], [83, -11.3, 304.48], [133, -11.2, 305.68], [174, -12.65, 304.98], [246, -11.7, 305.38]]) {
     const y = 301.6;
     rain.shelter({ x: wall, y, z });
-    const grid = rain.grid.value;
-    assert.ok(grid.z, 'missing shelter at station ' + z);
-    const { width, data } = rain.roof.value.image;
-    const cell = d => Math.floor((0.5 + d * grid.z) * width);
+    assert.ok(rain.hasRoof, 'missing shelter at station ' + z);
     for (const [offset, height] of [[-1, top], [1.5, 303.43], [1.8, 0]]) {
       const x = wall + offset;
-      const projected = data[cell(x - grid.x) + width * cell(z - grid.y)];
+      const projected = rain.roofAt(x, y, z);
       assert.ok(Math.abs(projected - height) < 0.001);
       assert.deepEqual(habitat.sample(x, y, z), mapped.sample(x, y, z));
     }
