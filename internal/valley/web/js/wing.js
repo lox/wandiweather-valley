@@ -1,6 +1,7 @@
 // A ram-air wing, its lines and the pilot, all in metres from the seat.
 // The pilot looks down -Z. The mesh follows the suspension lines.
 import { HEADER, THREE, settled, uniform, vec2, vec3, vec4 } from './gpu.js';
+import { HEIGHT_GLSL } from './dem.js';
 import { CAMERA_GLSL, LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
 import { SHADOW_GLSL, SUBJECT_GLSL } from './shadows.js';
 import { clamp, lerp, smoothstep } from './maths.js';
@@ -223,11 +224,12 @@ void main() {
   gl_Position = subjectPosition(vPoint + modelMatrix[3].xyz);
 }`;
 
-const FRAGMENT = /* glsl */ `${HEADER}${LIGHT_GLSL}${NOISE_GLSL}${SHADOW_GLSL}
+const FRAGMENT = /* glsl */ `${HEADER}${LIGHT_GLSL}${NOISE_GLSL}${SHADOW_GLSL}${HEIGHT_GLSL}
 in vec3 vNormal, vPoint; in vec4 vTint; in vec2 vUv;
 uniform mat4 modelMatrix;
 uniform vec3 uCamera;
-uniform float uFrame, uGroundY;
+uniform vec4 uCloud;
+uniform float uFrame, uHighDirect, uDirect;
 uniform vec3 uCanopyColour;
 uniform float uTag, uStall;
 uniform vec3 uFolds;
@@ -243,10 +245,18 @@ void main() {
     float crease = uStall + uFolds.z + tip * smoothstep(${TIP_START}, ${TIP_END}, abs(vUv.x));
     if (fabric) n = normalize(mix(n, gl_FrontFacing ? face : -face, smoothstep(0.0, 0.6, crease)));
   }
-  // Unlike the field, the sail can clear a ridge or a row of gums.
+  // The sheet sees the whole low layer. From its last sample up to
+  // cloud top, ease back to the sunlight coming through the high veil.
   vec3 world = vPoint + modelMatrix[3].xyz;
-  float beam = cloudSun(world) * ridgeSun(world.xz, max(0.15, world.y - uGroundY));
-  if (beam > 0.001) beam *= nearSun(world, n, distance(uCamera, world), dither(gl_FragCoord.xy, uFrame));
+  float top = uCloud.y + uCloud.z, beam = uHighDirect;
+  if (world.y < top) {
+    float emerging = smoothstep(top - uCloud.z / 18.0, top, world.y);
+    beam = mix(cloudSun(world), uHighDirect, emerging);
+  }
+  // Ridge heights are relative to the terrain under each tip. The
+  // nearby shadow maps stop updating when the last cloud gap closes.
+  if (beam > 0.001) beam *= ridgeSun(world.xz, world.y - demHeight(world.xz));
+  if (beam > 0.001 && uDirect > 0.0) beam *= nearSun(world, n, distance(uCamera, world), dither(gl_FragCoord.xy, uFrame));
   float sun = dot(n, uSunDir);
   vec3 sky = skyLight(n), direct = uSunLight * beam * max(sun, 0.0) / PI;
   if (fabric) {
@@ -309,7 +319,8 @@ export function wing(colour, shape = geometry(Boolean(colour)), viewer) {
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     uniforms: {
       ...pick('uViewProj', 'uCamera', 'uSunDir', 'uSunLight', 'uSH', 'uFrame'),
-      ...viewer?.near?.shared, ...viewer?.ridges?.shared, ...viewer?.air?.shared, uGroundY: uniform(0),
+      ...viewer?.near?.shared, ...viewer?.ridges?.shared, ...viewer?.terrain?.demUniforms,
+      ...viewer?.air?.shared, ...viewer?.air?.cloud,
       uStall: uniform(0), uFolds: uniform(vec3()),
       uFoil: uniform(new THREE.Matrix4()), uFoilNormal: uniform(new THREE.Matrix3()),
       uHarness: uniform(new THREE.Matrix4()), uLegs: uniform([vec4(), vec4()]), uBootTilt: uniform(vec2()), uBrakes: uniform(vec2()),
@@ -446,7 +457,6 @@ export function poseWing(mesh, p) {
 
 export function placeWing(mesh, p) {
   poseWing(mesh, p);
-  mesh.material.uniforms.uGroundY.value = p.y - p.height;
   mesh.position.set(p.x, p.y + 0.5 + 0.42 * p.standing, p.z);
   mesh.rotation.set(-p.surge, -p.heading, -p.swing, 'YXZ');
   mesh.updateMatrixWorld();

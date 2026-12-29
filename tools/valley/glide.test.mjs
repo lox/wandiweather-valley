@@ -484,7 +484,7 @@ test('a practice retry during the handoff clears the fade and opens on the full 
       assert.equal(viewer.subject.mesh, e.glideView.mesh);
       assert.equal(viewer.subject.height, e.pilot.height);
       assert.equal(viewer.subject.mesh.position.x, e.pilot.x);
-      assert.equal(viewer.subject.mesh.material.uniforms.uGroundY.value, e.pilot.y - e.pilot.height);
+      assert.equal(viewer.subject.mesh.matrixWorld.elements[13], e.pilot.y + 0.5, 'the seat is airborne on the first retry frame');
     } else if (action === 'switch') e.switchView();
     else e.takeOff();
     assert.ok(!style.opacity);

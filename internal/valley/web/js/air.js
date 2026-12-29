@@ -399,7 +399,10 @@ export class Air {
     }
     fill.dispose();
 
-    this.cloud = { uCloudNoise: uniform(t), uCloud: uniform(vec4(1, 2000, 800, 1)), uCloudDrift: uniform(vec4(0, 0, 0.03, 0)), uDirect: uniform(1) };
+    this.cloud = {
+      uCloudNoise: uniform(t), uCloud: uniform(vec4(1, 2000, 800, 1)), uCloudDrift: uniform(vec4(0, 0, 0.03, 0)),
+      uHighDirect: uniform(1), uDirect: uniform(1),
+    };
     this.shadeAge = 1; // read the first sheet immediately
     this.shadeWait = SHADE_TIMEOUT;
     this.shadeMap = target(SHADE.size, SHADE.size, { type: THREE.UnsignedByteType });
@@ -472,7 +475,8 @@ ${MARCH}`,
     this.cloud.uCloudDrift.value.z = density;
     this.cloud.uCloudDrift.value.w = high;
     // Even thin ice cloud dims the beam. Close the last gaps in a full deck.
-    this.cloud.uDirect.value = (1 - 0.35 * high) * smoothstep(1, 0.88, cover);
+    this.cloud.uHighDirect.value = 1 - 0.35 * high;
+    this.cloud.uDirect.value = this.cloud.uHighDirect.value * smoothstep(1, 0.88, cover);
     this.fog.value.set(fog, fogDepth, fogTop, creekMist);
     // Rain dims the view: about 6 km through 5 mm an hour.
     this.rain.value = rain > 0 ? 0.00024 * rain ** 0.63 : 0;

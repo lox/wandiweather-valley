@@ -7,6 +7,7 @@ import { noClouds } from '../../internal/valley/web/js/shadows.js';
 import { Thermals } from '../../internal/valley/web/js/thermals.js';
 import { Viewer } from '../../internal/valley/web/js/viewer.js';
 import { OVERCAST, Weather } from '../../internal/valley/web/js/weather.js';
+import { wing } from '../../internal/valley/web/js/wing.js';
 
 function weather({ dewpoint = 11.5, wind_speed = 1, rain_rate = 0, altitude = 6 } = {}) {
   const time = '2026-04-25T20:00:00Z';
@@ -184,6 +185,23 @@ test('under solid cloud the ground reflects only the diffuse share of daylight',
   const sky = frame.uBounceSky.value.y;
   assert.ok(Math.abs(sky / OVERCAST - 1) < 0.01);
   assert.ok(Math.abs(frame.uMeanBounce.value.y - 0.082 * sky) < 1e-6);
+});
+
+test('a wing clearing an overcast deck still sees the beam through high cloud', () => {
+  const viewer = noon();
+  viewer.clouds.cover = 1;
+  viewer.sky.clearSky = new Float64Array(27);
+  const { uniforms, fragmentShader } = wing(null, undefined, viewer).material;
+  for (const [base, thick, high, top, beam] of [[900, 600, 0, 1500, 1], [1100, 850, 1, 1950, 0.65]]) {
+    viewer.air.setWeather({ ...weather(), cover: 1, base, thick, high, fog: 0 });
+    viewer.updateLight();
+    assert.equal(uniforms.uDirect?.value, 0, 'the ground and nearby shadow pass stay dark');
+    assert.equal(uniforms.uHighDirect?.value, beam);
+    assert.equal(uniforms.uCloud.value.y + uniforms.uCloud.value.z, top);
+    assert.equal(uniforms.uSunLight.value.y, Math.PI);
+  }
+  assert.match(fragmentShader, /world\.y < top/);
+  assert.match(fragmentShader, /uDirect > 0\.0.*nearSun/, 'skip stale nearby shadows when the map stops updating');
 });
 
 test('cloud and contact shadows follow the same direct beam until the last cloud gaps close', () => {

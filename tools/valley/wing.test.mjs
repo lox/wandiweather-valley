@@ -4,6 +4,20 @@ import { MATERIAL } from '../../internal/valley/web/js/solid.js';
 import { STEP_LENGTH } from '../../internal/valley/web/js/paraglider.js';
 import { placeWing, poseWing, wing } from '../../internal/valley/web/js/wing.js';
 
+test('both wing meshes measure ridge clearance over the terrain beneath each tip', () => {
+  const demUniforms = {};
+  for (const level of ['Core', 'Mid', 'Far']) {
+    demUniforms['uDem' + level] = { value: {} };
+    demUniforms['u' + level + 'Grid'] = { value: {} };
+  }
+  for (const colour of [null, [1, 0, 0]]) {
+    const { uniforms, fragmentShader } = wing(colour, undefined, { terrain: { demUniforms } }).material;
+    for (const [name, uniform] of Object.entries(demUniforms)) assert.equal(uniforms[name], uniform, name);
+    assert.match(fragmentShader, /ridgeSun\(world\.xz, world\.y - demHeight\(world\.xz\)\)/,
+      'a sloping hillside or a deck under the pilot cannot set both tips’ clearance');
+  }
+});
+
 test('the chase camera sees an arched, metre-scale wing centred over the harness', () => {
   // A flipped or scaled model can put the pilot underground, or the wing
   // outside the frame. Inspect the actual triangles in seat coordinates.
@@ -152,14 +166,13 @@ function sole(mesh, i) {
 
 test('the pilot bends at the knees and stumbles forward without sinking through the ground', () => {
   const mesh = wing();
-  const p = { x: 0, y: 0, z: 0, heading: 0, standing: 1, running: true, groundSpeed: 0, swing: 0.2, surge: -0.4,
+  const p = { x: 0, y: 385, z: 0, heading: 0, standing: 1, running: true, groundSpeed: 0, swing: 0.2, surge: -0.4,
     result: 'landed', height: 0, touchdown: { slope: [0, 0] } };
   const { uHarness, uLegs } = mesh.material.uniforms;
   const pose = (compression, stumble, inflation) => {
     placeWing(mesh, { ...p, compression, stumble, inflation });
-    assert.equal(mesh.material.uniforms.uGroundY.value, p.y);
     for (let i = 0; i < 2; i++) {
-      assert.ok(Math.abs(sole(mesh, i).y) < 0.002);
+      assert.ok(Math.abs(sole(mesh, i).y - p.y) < 0.002);
       const { x, y, z, w } = uLegs.value[i];
       assert.ok(Math.abs(Math.hypot(0.03 + x, -0.43 + y) - Math.hypot(0.03, 0.43)) < 1e-6);
       assert.ok(Math.abs(Math.hypot(-0.41 + z - x, -0.14 + w - y) - Math.hypot(0.41, 0.14)) < 1e-6);
@@ -184,7 +197,6 @@ test('each boot plants for the first part of its step on a sloping landing field
     for (const travel of [0, 0.2, 0.4]) {
       const stride = step * STEP_LENGTH + travel, z = -stride / Math.hypot(1, slope[1]);
       placeWing(mesh, { ...p, y: z * slope[1], z, stride, compression: 1 - 2 * travel, stumble: travel });
-      assert.equal(mesh.material.uniforms.uGroundY.value, z * slope[1]);
       const foot = sole(mesh, step % 2);
       planted ??= foot;
       assert.ok(foot.distanceTo(planted) < 0.001, 'the support foot stays planted as the body crosses it');
