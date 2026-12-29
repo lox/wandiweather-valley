@@ -101,20 +101,24 @@ async function brightShops() {
     spans = [],
     plants = [];
   const ground = (x) => ({ road: Math.abs(x) - 3.2, y: 300 });
-  const features = { roadside: { bright: { at }, plants }, landmarks: { solids, ground, yards: [], roofs: [] } };
+  const features = { roadside: { bright: { at }, plants }, landmarks: { solids, ground, yards: [], roofs: [], rainOnlyRoofs: [] } };
   const manifest = { signs: { size: [2048, 512], at: { ...brightPanels, limit: brightPanels.bFifty } } };
   const cable = (a, b) => spans.push([a, b]);
   buildBright({ features, manifest, Solid, Place, skin, MATERIAL, FORM, cable, post() {}, wire() {} });
-  return { solids, spans, plants, FORM, MATERIAL, roofs: features.landmarks.roofs };
+  const { roofs, rainOnlyRoofs } = features.landmarks;
+  return { solids, spans, plants, FORM, MATERIAL, roofs, rainOnlyRoofs };
 }
 
-test('shop roofs and awnings shelter the footpath up to the outer edge', async () => {
+test('shop roofs and awnings stop rain at the outer edge while mapped footprints alone drive sound', async () => {
   const { Habitat } = await import('../../internal/valley/web/js/habitat.js');
   const { Rain } = await import('../../internal/valley/web/js/rain.js');
-  const { roofs } = await brightShops();
-  const habitat = new Habitat({
-    roofs, verandas: [], footprints: [], trees: { around() {} }, current: { water: { data: [], index: [] } },
-  });
+  const { roofs, rainOnlyRoofs } = await brightShops();
+  const viewer = {
+    roofs: [], verandas: [], footprints: [-14.3, 69, 2.5, 6.5, 0, 304.88],
+    trees: { around() {} }, current: { water: { data: [], index: [] } },
+  };
+  const mapped = new Habitat(viewer);
+  const habitat = new Habitat({ ...viewer, roofs, rainOnlyRoofs });
   const rain = new Rain(habitat);
   rain.set(2);
   // Along this straight street the shop faces point east, towards the kerb.
@@ -129,7 +133,7 @@ test('shop roofs and awnings shelter the footpath up to the outer edge', async (
       const x = wall + offset;
       const projected = data[cell(x - grid.x) + width * cell(z - grid.y)];
       assert.ok(Math.abs(projected - height) < 0.001);
-      assert.equal(habitat.sample(x, y, z).sheltered, height > y);
+      assert.deepEqual(habitat.sample(x, y, z), mapped.sample(x, y, z));
     }
   }
 });

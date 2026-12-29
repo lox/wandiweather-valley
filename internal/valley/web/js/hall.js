@@ -137,6 +137,7 @@ function below(p) {
     sheet(p, s > 0 ? side : [side[1], side[0], side[3], side[2]], LOWER);
     const end = [[s * HALF, eave, front], [s * out, eave, front], [s * HALF, top, hip]];
     p.face(s > 0 ? end : [end[1], end[0], end[2]], LOWER);
+    p.roof(end, { rainOnly: true });
     const gap = [[s * (HALF + wide), eave, -DEEP], [s * HALF, eave, -DEEP], [s * HALF, top, -DEEP]];
     p.face(s > 0 ? gap : [gap[1], gap[0], gap[2]], look);
     p.tube([[s * out, eave + 0.02, front], [s * HALF, top + 0.02, hip]], 0.05, LOWER, 6);

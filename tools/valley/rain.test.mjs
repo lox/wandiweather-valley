@@ -111,7 +111,7 @@ test('streaks stop at a sloping veranda while rain falls just outside and above 
     verandas: [124, 24, -4, 132, 24, -4, 132, 26, 0, 124, 26, 0],
     roofs: [124, 27, -4, 127, 27, -4, 124, 27, -1, 124, 27, -1],
     footprints: [138, -2, 6, 1, Math.PI / 2, 25],
-    ordinaryRoofs: [
+    rainOnlyRoofs: [
       136.5, 24.25, -8, 138, 25, -8, 138, 25, 4, 136.5, 24.25, 4,
       138, 25, -8, 139.5, 24.25, -8, 139.5, 24.25, 4, 138, 25, 4,
     ],

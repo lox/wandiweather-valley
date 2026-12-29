@@ -145,7 +145,7 @@ export class Viewer {
     tell(0.75);
     this.footprints = structures.footprints;
     this.roofs = structures.roofs;
-    this.ordinaryRoofs = structures.ordinaryRoofs;
+    this.rainOnlyRoofs = structures.rainOnlyRoofs;
     this.verandas = structures.verandas;
     this.decks = structures.decks;
     this.lamps = structures.lamps;

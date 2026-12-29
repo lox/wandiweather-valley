@@ -133,7 +133,7 @@ export class Habitat {
     this.streams = new Map();
     this.roofs = new Map();
     this.soundRoofs = new Map();
-    const { current: { water }, roofs, verandas, ordinaryRoofs = [], footprints } = viewer;
+    const { current: { water }, roofs, verandas, rainOnlyRoofs = [], footprints } = viewer;
     const { data } = water;
     for (let i = 0; i < water.index.length; i += 6) {
       const a = water.index[i] * 7, b = water.index[i + 2] * 7;
@@ -146,9 +146,9 @@ export class Habitat {
         { ax, ay, az, dx, dy, dz, length, half: data[a + 5], speed: data[a + 6], end: data[b + 6],
           bend: water.bar?.[a / 7] ?? 0, endBend: water.bar?.[b / 7] ?? 0 });
     }
-    // Rain stops on each pitched face. Keep the original single acoustic
-    // source per ordinary wing so a hip never sounds louder than a gable.
-    for (const faces of [roofs, verandas, ordinaryRoofs]) {
+    // Rain stops on each pitched face. Extra panels on houses, landmarks
+    // and shop fronts leave their existing acoustic sources unchanged.
+    for (const faces of [roofs, verandas, rainOnlyRoofs]) {
       for (let i = 0; i < faces.length; i += 12) {
         const f = faces.subarray?.(i, i + 12) ?? faces.slice(i, i + 12);
         const radius = Math.max(...[3, 6, 9].map(j => Math.hypot(f[j] - f[0], f[j + 2] - f[2])));
@@ -160,7 +160,7 @@ export class Habitat {
         band.low = Math.min(band.low, f[1], f[4], f[7], f[10]);
         band.high = Math.max(band.high, f[1], f[4], f[7], f[10]);
         index(band.cells, f[0], f[2], radius, f);
-        if (faces !== ordinaryRoofs) index(this.soundRoofs, f[0], f[2], radius + ROOF, f);
+        if (faces !== rainOnlyRoofs) index(this.soundRoofs, f[0], f[2], radius + ROOF, f);
       }
     }
     for (let i = 0; i < footprints.length; i += 6) {

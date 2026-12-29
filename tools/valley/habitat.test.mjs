@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { Habitat } from '../../internal/valley/web/js/habitat.js';
-import { MATERIAL } from '../../internal/valley/web/js/solid.js';
+import { hall } from '../../internal/valley/web/js/hall.js';
+import { Place } from '../../internal/valley/web/js/joinery.js';
+import { Rain } from '../../internal/valley/web/js/rain.js';
+import { MATERIAL, Solid } from '../../internal/valley/web/js/solid.js';
 import { buildStructures } from '../../internal/valley/web/js/structures.js';
 
 function site() {
@@ -121,6 +125,34 @@ test('visible rain meets the rendered eaves, ridges and hip ends of rotated hous
       for (let i = 0; i < 12; i += 3) shelter.add(face.slice(i, i + 3).join());
     }
     assert.deepEqual(shelter, rendered);
+  }
+});
+
+test('the two lower hips of the hall stop visible rain without extending the acoustic shelter', () => {
+  const viewer = site();
+  const { signs } = JSON.parse(readFileSync(new URL('../../internal/valley/web/model/manifest.json', import.meta.url)));
+  const landmarks = {
+    coarse: new Solid(), fine: new Solid(), signs, ground: () => ({ y: 20 }),
+    made: new Set(), solids: [], yards: [], footprints: [], roofs: [], rainOnlyRoofs: [], decks: [], stones: [], lamps: [],
+  };
+  hall(new Place(landmarks, [0, 20, 0], Math.PI));
+  const structures = buildStructures({
+    buildings: [], creeks: [], roads: [], bridges: [], ponds: [], fences: [], orchards: [], power: [], landmarks,
+  }, viewer.dem);
+  const habitat = new Habitat({ ...viewer, ...structures });
+  const rain = new Rain(habitat);
+  rain.set(2);
+  rain.shelter({ x: 0, y: 20, z: 0 });
+  const { width, data } = rain.roof.value.image;
+  const cell = d => Math.floor((0.5 + d * rain.grid.value.z) * width);
+  for (const [x, edge] of [[6, -4.75], [-6, -0.2]]) {
+    const height = z => data[cell(x) + width * cell(z)];
+    assert.equal(height(edge + 0.15), 0);
+    // A 24% pitch from the lip, 0.92 m above the site datum.
+    for (const inset of [0.15, 1]) {
+      assert.ok(Math.abs(height(edge - inset) - (20.92 + 0.24 * inset)) < 0.02, 'rain stops on the sloping hip');
+    }
+    assert.equal(habitat.sample(x, 20, edge - 0.15).sheltered, false);
   }
 });
 
