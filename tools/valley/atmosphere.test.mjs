@@ -191,7 +191,7 @@ test('a wing clearing an overcast deck still sees the beam through high cloud', 
   const viewer = noon();
   viewer.clouds.cover = 1;
   viewer.sky.clearSky = new Float64Array(27);
-  const { uniforms, fragmentShader } = wing(null, undefined, viewer).material;
+  const { uniforms, vertexShader, fragmentShader } = wing(null, undefined, viewer).material;
   for (const [base, thick, high, top, beam] of [[900, 600, 0, 1500, 1], [1100, 850, 1, 1950, 0.65]]) {
     viewer.air.setWeather({ ...weather(), cover: 1, base, thick, high, fog: 0 });
     viewer.updateLight();
@@ -200,8 +200,25 @@ test('a wing clearing an overcast deck still sees the beam through high cloud', 
     assert.equal(uniforms.uCloud.value.y + uniforms.uCloud.value.z, top);
     assert.equal(uniforms.uSunLight.value.y, Math.PI);
   }
-  assert.match(fragmentShader, /world\.y < top/);
+  assert.match(vertexShader, /world\.y >= top.*return uHighDirect/);
   assert.match(fragmentShader, /uDirect > 0\.0.*nearSun/, 'skip stale nearby shadows when the map stops updating');
+});
+
+test('visitor and distant wings trace the remaining cloud from the moving sail towards the Sun', () => {
+  const viewer = noon();
+  const { air } = viewer;
+  const state = { ...weather(), cover: 0.55, base: 1200, thick: 800, high: 0.5 };
+  air.setWeather(state);
+  for (const colour of [null, [1, 0, 0]]) {
+    const { uniforms, vertexShader, fragmentShader } = wing(colour, undefined, viewer).material;
+    for (const key of ['uCloudNoise', 'uCloudDrift', 'uCloud', 'uSunDir', 'uCloudSheet']) {
+      assert.equal(uniforms[key], air.shade.uniforms[key], key);
+    }
+    assert.match(vertexShader, /world\.y <= base.*return cloudSun\(world\)/);
+    assert.match(vertexShader, /uHighDirect \* cloudBeam\(world, top - world\.y\)/);
+    assert.match(vertexShader, /world\.xz - uSunDir\.xz/, 'project the blend back down the same sun ray');
+    assert.doesNotMatch(fragmentShader, /cloudAt\(/, 'the cloud trace runs once per vertex');
+  }
 });
 
 test('cloud and contact shadows follow the same direct beam until the last cloud gaps close', () => {

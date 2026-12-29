@@ -78,19 +78,27 @@ float cloudAt(vec3 p, float detail) {
 }
 `;
 
-const SHADE_FILL = /* glsl */ `
-uniform vec4 uCloudSheet;
+// Same nine midpoints for the shadow sheet at cloud base and a wing
+// partway through the layer. Rise is the vertical distance left to cross.
+export const CLOUD_BEAM_GLSL = /* glsl */ `${CLOUD_GLSL}
 uniform vec3 uSunDir;
+float cloudBeam(vec3 start, float rise) {
+  float depth = 0.0, ds = rise / 9.0;
+  vec3 d = uSunDir / max(uSunDir.y, 0.05);
+  for (int k = 0; k < 9; k++) depth += cloudAt(start + d * (float(k) + 0.5) * ds, 0.0);
+  // Part of the light a cloud stops still arrives, scattered but from the same way.
+  depth *= ds * uCloudDrift.z / max(uSunDir.y, 0.15);
+  return 0.74 * exp(-depth) + 0.26 * exp(-0.22 * depth);
+}
+`;
+
+const SHADE_FILL = /* glsl */ `${CLOUD_BEAM_GLSL}
+uniform vec4 uCloudSheet;
 out vec4 o;
 void main() {
   if (uDirect == 0.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec2 xz = uCloudSheet.xy + vUv / uCloudSheet.z;
-  float depth = 0.0, ds = uCloud.z / 9.0;
-  vec3 d = uSunDir / max(uSunDir.y, 0.05);
-  for (int k = 0; k < 9; k++) depth += cloudAt(vec3(xz.x, uCloud.y, xz.y) + d * (float(k) + 0.5) * ds, 0.0);
-  // Part of the light a cloud stops still arrives, scattered but from the same way.
-  depth *= ds * uCloudDrift.z / max(uSunDir.y, 0.15);
-  float light = 0.74 * exp(-depth) + 0.26 * exp(-0.22 * depth);
+  float light = cloudBeam(vec3(xz.x, uCloud.y, xz.y), uCloud.z);
   o = vec4(light * uDirect, 0.0, 0.0, 1.0);
 }`;
 
@@ -408,7 +416,7 @@ export class Air {
     this.shadeMap = target(SHADE.size, SHADE.size, { type: THREE.UnsignedByteType });
     this.shared = shared; // uCloudShade and uCloudSheet, which every lit material holds
     shared.uCloudShade.value = this.shadeMap.texture;
-    this.shade = pass({ fragment: CLOUD_GLSL + SHADE_FILL, uniforms: { ...this.cloud, uCloudSheet: shared.uCloudSheet, ...pick('uSunDir') } });
+    this.shade = pass({ fragment: SHADE_FILL, uniforms: { ...this.cloud, uCloudSheet: shared.uCloudSheet, ...pick('uSunDir') } });
 
     this.floor = floor;
     const { data, size } = floor;

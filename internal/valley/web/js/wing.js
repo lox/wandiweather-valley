@@ -1,9 +1,10 @@
 // A ram-air wing, its lines and the pilot, all in metres from the seat.
 // The pilot looks down -Z. The mesh follows the suspension lines.
+import { CLOUD_BEAM_GLSL } from './air.js';
 import { HEADER, THREE, settled, uniform, vec2, vec3, vec4 } from './gpu.js';
 import { HEIGHT_GLSL } from './dem.js';
 import { CAMERA_GLSL, LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
-import { SHADOW_GLSL, SUBJECT_GLSL } from './shadows.js';
+import { CLOUD_SUN_GLSL, SHADOW_GLSL, SUBJECT_GLSL } from './shadows.js';
 import { clamp, lerp, smoothstep } from './maths.js';
 import { STEP_LENGTH } from './paraglider.js';
 import { Place, cloth, paint as trim } from './joinery.js';
@@ -174,6 +175,26 @@ function pilot(p, profile) {
 }
 
 const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}${SUBJECT_GLSL}
+#ifndef CASTING
+${CLOUD_BEAM_GLSL}${CLOUD_SUN_GLSL}
+uniform float uHighDirect;
+out float vBeam;
+float wingSun(vec3 world) {
+  float base = uCloud.y, top = base + uCloud.z;
+  if (world.y <= base) return cloudSun(world);
+  if (world.y >= top || uCloud.x >= 0.98) return uHighDirect;
+  float beam = uHighDirect * cloudBeam(world, top - world.y);
+  // The coarse sheet is filtered and closes the last gaps in overcast.
+  // Blend from it along this same ray up to the first sample in the layer.
+  float rise = world.y - base, first = uCloud.z / 18.0;
+  if (rise < first) {
+    vec2 xz = world.xz - uSunDir.xz * (rise / max(uSunDir.y, 0.05));
+    float sheet = cloudSun(vec3(xz.x, base, xz.y));
+    beam = mix(sheet, beam, smoothstep(0.0, first, rise));
+  }
+  return beam;
+}
+#endif
 uniform mat4 modelMatrix, uFoil, uHarness;
 uniform mat3 uFoilNormal;
 uniform vec4 uLegs[2];
@@ -221,15 +242,19 @@ void main() {
   vPoint = mat3(modelMatrix) * p;
   vTint = vec4(tint.rgb * tint.rgb, tint.a * 255.0);
   vUv = uv.xy;
-  gl_Position = subjectPosition(vPoint + modelMatrix[3].xyz);
+  vec3 world = vPoint + modelMatrix[3].xyz;
+#ifndef CASTING
+  vBeam = wingSun(world);
+#endif
+  gl_Position = subjectPosition(world);
 }`;
 
 const FRAGMENT = /* glsl */ `${HEADER}${LIGHT_GLSL}${NOISE_GLSL}${SHADOW_GLSL}${HEIGHT_GLSL}
 in vec3 vNormal, vPoint; in vec4 vTint; in vec2 vUv;
 uniform mat4 modelMatrix;
 uniform vec3 uCamera;
-uniform vec4 uCloud;
-uniform float uFrame, uHighDirect, uDirect;
+in float vBeam;
+uniform float uFrame, uDirect;
 uniform vec3 uCanopyColour;
 uniform float uTag, uStall;
 uniform vec3 uFolds;
@@ -245,16 +270,10 @@ void main() {
     float crease = uStall + uFolds.z + tip * smoothstep(${TIP_START}, ${TIP_END}, abs(vUv.x));
     if (fabric) n = normalize(mix(n, gl_FrontFacing ? face : -face, smoothstep(0.0, 0.6, crease)));
   }
-  // The sheet sees the whole low layer. From its last sample up to
-  // cloud top, ease back to the sunlight coming through the high veil.
-  vec3 world = vPoint + modelMatrix[3].xyz;
-  float top = uCloud.y + uCloud.z, beam = uHighDirect;
-  if (world.y < top) {
-    float emerging = smoothstep(top - uCloud.z / 18.0, top, world.y);
-    beam = mix(cloudSun(world), uHighDirect, emerging);
-  }
   // Ridge heights are relative to the terrain under each tip. The
   // nearby shadow maps stop updating when the last cloud gap closes.
+  vec3 world = vPoint + modelMatrix[3].xyz;
+  float beam = vBeam;
   if (beam > 0.001) beam *= ridgeSun(world.xz, world.y - demHeight(world.xz));
   if (beam > 0.001 && uDirect > 0.0) beam *= nearSun(world, n, distance(uCamera, world), dither(gl_FragCoord.xy, uFrame));
   float sun = dot(n, uSunDir);
