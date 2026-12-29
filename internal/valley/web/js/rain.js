@@ -77,7 +77,8 @@ export class Rain {
     this.velocity = uniform(vec3(0, -9, 0)); // metres a second
     this.displacement = vec3();
     this.step = vec3();
-    this.started = false;
+    this.active = 0;
+    this.inGrid = new Uint8Array(COUNT);
     this.depth = uniform(null);
     this.pixel = uniform(1);
     this.projection = uniform(null);
@@ -156,7 +157,10 @@ void main() {
   set(rate, [east, south] = [0, 0]) {
     this.rate = rate;
     this.amount.value = smoothstep(0.02, 0.2, rate) * Math.min(1, 0.12 + 0.32 * rate ** 0.5);
-    this.mesh.geometry.instanceCount = Math.ceil(COUNT * this.amount.value);
+    const count = Math.ceil(COUNT * this.amount.value);
+    this.mesh.geometry.instanceCount = count;
+    // A dry spell skips draw entirely. Retire drops as soon as the rate falls.
+    this.active = Math.min(this.active, count);
     const fall = 5 + 3.2 * Math.min(rate, 20) ** 0.3;
     this.velocity.value.set(0.8 * east, -fall, 0.8 * south);
   }
@@ -208,12 +212,13 @@ void main() {
 
   // Look only as high as the drop was at the start of the step. If
   // it already missed the top panel, clip the streak at the next one.
+  // Outside the grid (null) we have no history, unlike open sky (zero).
   roofAt(x, y, z, ceiling = Infinity) {
-    if (!this.hasRoof) return 0;
     const grid = this.grid, path = this.path;
     const u = Math.floor(((x + y * path.x) * path.z - grid.x + SPAN / 2) * SCALE);
     const v = Math.floor(((z + y * path.y) * path.w - grid.y + SPAN / 2) * SCALE);
-    if (u < 0 || u >= SIZE || v < 0 || v >= SIZE) return 0;
+    if (u < 0 || u >= SIZE || v < 0 || v >= SIZE) return null;
+    if (!this.hasRoof) return 0;
     const cell = v * SIZE + u, roof = this.roof[cell];
     if (roof <= ceiling) return roof;
     const lower = this.lower.get(cell);
@@ -227,28 +232,36 @@ void main() {
   // Wrapping accumulated travel again in the shader can move a drop
   // across a roof edge after a long shower.
   crossings(eye) {
-    const { seed, drop } = this.mesh.geometry.attributes;
+    const { attributes, instanceCount } = this.mesh.geometry;
+    const { seed, drop } = attributes;
     const r = seed.array, p = drop.array, d = this.displacement, step = this.step;
-    for (let k = 0; k < p.length; k += 4) {
+    for (let i = 0; i < instanceCount; i++) {
+      const k = i * 4;
       const speed = r[k + 3], box = r[k] * 1.7 % 1 < 0.35 ? NEAR : FAR;
       const x = dropAt(r[k], box[0], d.x * speed, eye.x);
       const y = dropAt(r[k + 1], box[1], d.y * speed, eye.y);
       const z = dropAt(r[k + 2], box[2], d.z * speed, eye.z);
       // A wrap replaces the drop. Otherwise only a roof crossed since
       // the previous position can catch it, even after a change of wind.
-      const fresh = !this.started || Math.abs(y - p[k + 1] - step.y * speed) > box[1] / 2 ||
+      const fresh = i >= this.active || Math.abs(y - p[k + 1] - step.y * speed) > box[1] / 2 ||
         Math.abs(x - p[k] - step.x * speed) > box[0] / 2 ||
         Math.abs(z - p[k + 2] - step.z * speed) > box[2] / 2;
       if (fresh || p[k + 3] >= 0) {
-        const roof = this.roofAt(x, y, z, fresh ? Infinity : p[k + 1]);
-        p[k + 3] = roof && y <= roof ? -1 : roof;
+        // When the patch moves over a drop, check the whole newly visible path.
+        const roof = this.roofAt(x, y, z, fresh || !this.inGrid[i] ? Infinity : p[k + 1]);
+        this.inGrid[i] = roof !== null;
+        p[k + 3] = roof && y <= roof ? -1 : roof ?? 0;
       }
       p[k] = x;
       p[k + 1] = y;
       p[k + 2] = z;
     }
-    drop.needsUpdate = true;
-    this.started = true;
+    drop.clearUpdateRanges();
+    if (instanceCount) {
+      drop.addUpdateRange(0, instanceCount * drop.itemSize);
+      drop.needsUpdate = true;
+    }
+    this.active = instanceCount;
     step.set(0, 0, 0);
   }
 

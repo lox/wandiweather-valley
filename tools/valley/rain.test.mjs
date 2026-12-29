@@ -41,6 +41,57 @@ test('drizzle submits fewer streaks than a downpour, with none when dry', () => 
   assert.equal(count(2), shower, 'the same drops return after a change of weather');
 });
 
+test('drizzle updates only active drops and returning drops start in the current shelter', () => {
+  const rain = new Rain({ nearbyRoofs: () => [[0, 24, -3, 4, 24, -3, 4, 24, 3, 0, 24, 3]] });
+  const { geometry } = rain.mesh;
+  const { seed, drop } = geometry.attributes;
+  frame.uCamera.value.set(2, 20, 0);
+  // Both drops blew under the eave to (1, 20, 0). Only the first keeps falling in drizzle.
+  for (let i = 0; i < 2; i++) seed.setXYZW(i, 58 / (38 * 3.7), 33 / (26 * 3.7), 19 / (38 * 3.7), 1);
+  const seeds = seed.array.slice();
+  const draw = () => rain.draw(gpu, output, null, view());
+  rain.set(13);
+  rain.set(13, [-rain.velocity.value.y / 1.6, 0]);
+  draw();
+  assert.deepEqual([drop.getW(0), drop.getW(1)], [0, 0]);
+  const inactive = drop.array.slice(4);
+  rain.set(0.0201);
+  rain.advance(0.2 / -rain.velocity.value.y);
+  draw();
+  assert.equal(geometry.instanceCount, 1);
+  assert.ok(drop.array.subarray(4).every((v, i) => v === inactive[i]), 'inactive positions stay untouched');
+  assert.deepEqual(drop.updateRanges, [{ start: 0, count: 4 }]);
+  rain.set(13);
+  draw();
+  assert.deepEqual(drop.updateRanges, [{ start: 0, count: drop.array.length }]);
+  assert.equal(drop.getY(1), Math.fround(19.8));
+  assert.deepEqual([drop.getW(0), drop.getW(1)], [0, -1], 'only the returning drop starts under the roof');
+  rain.set(0); // The viewer skips drawing entirely in dry weather.
+  rain.set(13);
+  draw();
+  assert.equal(drop.getW(0), -1, 'a new shower starts with fresh shelter');
+  assert.deepEqual(seed.array, seeds);
+});
+
+test('a drop entering the moving shelter grid starts below a newly visible roof without wrapping', () => {
+  const rain = new Rain({ nearbyRoofs: () => [[6, 34, -1, 7, 34, -1, 7, 34, 1, 6, 34, 1]] });
+  const { seed, drop } = rain.mesh.geometry.attributes;
+  rain.set(13);
+  rain.set(13, [-0.75 * rain.velocity.value.y / 0.8, 0]);
+  // The path through (8, 32, 0) projects to 25.6 m, just outside the first 48 m patch.
+  seed.setXYZW(0, 65 / (38 * 3.7), 45 / (26 * 3.7), 19 / (38 * 3.7), 1);
+  const move = x => {
+    frame.uCamera.value.set(x, 20, 0);
+    rain.draw(gpu, output, null, view());
+    assert.ok(Math.hypot(drop.getX(0) - 8, drop.getY(0) - 32, drop.getZ(0)) < 1e-5, 'no box wrap');
+    return drop.getW(0);
+  };
+  assert.equal(move(-10.1), 0);
+  assert.equal(move(-7), -1, 'the newly covered path crosses the roof at x=6.5');
+  assert.equal(move(-10.1), -1, 'leaving the grid cannot revive a drop');
+  assert.equal(move(0), -1);
+});
+
 test('changing wind and rain after ten minutes only affects the next step', () => {
   const rain = new Rain();
   rain.set(1, [5, -2]);
