@@ -6,6 +6,7 @@ import { Ephemeris } from './ephemeris.js';
 import { frame } from './frame.js';
 import { Ground } from './ground.js';
 import { GroundLight } from './bounce.js';
+import { Trail, trailRibbon } from './singletrack.js';
 import { Terrain } from './terrain.js';
 import { Trees } from './trees.js';
 import { Air } from './air.js';
@@ -117,8 +118,9 @@ export class Viewer {
     this.ground = new Ground(this.renderer, this.terrain, manifest);
     this.trees = new Trees(this.renderer, manifest);
     const eye = this.camera.position;
-    const [, { map }, shapes, { places }] = await Promise.all([this.ground.load(this.pixels.ground), this.ask('ground'), this.ask('trees', { leafSize: this.pixels.leaves }), this.ask('features')]);
+    const [, { map }, shapes, { places, trails, sealed }] = await Promise.all([this.ground.load(this.pixels.ground), this.ask('ground'), this.ask('trees', { leafSize: this.pixels.leaves }), this.ask('features')]);
     this.places = places;
+    this.sealed = sealed;
     this.thermals = new Thermals(this.dem, manifest.cover, map);
     this.ground.setMap(map);
     tell(0.5);
@@ -148,6 +150,13 @@ export class Viewer {
     this.habitat = new Habitat(this, map, structures.tiles, structures.paddocks);
     this.wildlife = new Wildlife(this, { ...shared, ...this.near.mob.shared, uCanopy });
     this.terrain.setCreeks(structures.water);
+    this.trails = trails.map(data => {
+      const trail = Object.assign(Object.create(Trail.prototype), data);
+      const ribbon = trailRibbon(trail);
+      this.terrain.addTrail(ribbon);
+      trail.paint = this.ground.paint.add(ribbon);
+      return trail;
+    });
     this.water = waterMesh(structures.water, {
       ...shared, ...this.terrain.demUniforms, ...this.current.shared, uCanopy, uGroundA, uGroundMean, uPaintWindow, uPaintShape,
       uSkyView: this.sky.uniforms.uSkyView, uRain: this.rain.amount,

@@ -1,6 +1,7 @@
 // A small set of continuous stereo beds and occasional calls fixed in the
 // landscape. Web Audio interpolates between updates on its own clock.
 import { frame } from './frame.js';
+import { BikeSound } from './bike-sound.js';
 import { FlightSound, flightClips, flightLoops } from './flight-sound.js';
 import { gain, locate, settle, voice } from './sound-voice.js';
 import { clamp } from './maths.js';
@@ -71,6 +72,7 @@ class Mix {
     this.channels = { volume };
     for (const key of ['water', 'weather', 'wildlife', 'flight']) this.channels[key] = gain(ctx, volume, levels[key]);
     this.flight = new FlightSound(ctx, this.channels.flight, this.recordings);
+    this.bike = new BikeSound(ctx, this.channels.flight, this.recordings);
   }
 
   async load(name, url, signal) {
@@ -146,6 +148,7 @@ class Mix {
     this.nextTurn = now + 32;
     const time = this.ctx.currentTime;
     this.flight.update(viewer, explorer, pilots);
+    this.bike.update(explorer, weather);
     if (now >= this.nextSample) {
       this.sample(viewer, weather, habitat, time);
       this.nextSample = now + 180;

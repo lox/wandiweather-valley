@@ -12,6 +12,12 @@ OpenAI Sound generated nine flight effects. The viewer loops the rush of air (`s
 
 The mixer selects individual steps and strap creaks from each clip and varies their timing and pitch. Web Audio filters noise separately at each ear for the hiss of air and the faint whistle of the lines. The audio variometer has its own control and tone generator.
 
+## Mountain biking
+
+The bike shares `slipstream` and the **Bike & flight** volume control. When the rider pushes uphill or backs up, the boots use `shingle` and `paddock`. [Bike sound](../internal/valley/web/js/bike-sound.js) synthesises tyre noise, freehub clicks, chain movement and impacts in the browser. The tread gets louder under load and scrubs as the front loses grip. In a foot-out turn the freehub slows with the rear wheel and the scraping sound moves out to the side of the slide. A fall adds a thud, frame clatter and the sound of sliding over dirt.
+
+The tyres make a short crack over sticks, a hollow knock over logs and a sharper clack over rocks. Each wheel sounds as it hits, so lifting the front wheel leaves just the lower note of the rear tyre. Harder hits sound louder and wet conditions soften the high frequencies.
+
 ## Wildlife
 
 The galah recording comes from New South Wales. The other eight field recordings come from Victoria. The sounds in each linked iNaturalist observation carry the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/). The recordings illustrate the species you might hear in the valley. Their positions and timing in the viewer are simulated.

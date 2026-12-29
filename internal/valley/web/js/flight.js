@@ -18,7 +18,7 @@ export class GlideView {
     // The fabric moves relative to the suspension lines. Reproject it
     // with the same local transform as the vertex shader.
     const { mesh } = this;
-    viewer.tracked = {
+    this.tracked = {
       get visible() { return mesh.visible; },
       matrixWorld: new THREE.Matrix4(),
     };
@@ -38,6 +38,7 @@ export class GlideView {
 
   open(ready = false) {
     this.handoff();
+    this.viewer.tracked = this.tracked;
     // Practice starts with the wing flying and the view already framed.
     this.elapsed = ready ? OPEN_TIME : 0;
     this.nextWisps = 0;

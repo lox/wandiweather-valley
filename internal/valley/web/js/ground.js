@@ -11,6 +11,9 @@ import { CUT_REACH, PATCH_GLSL } from './terrain.js';
 
 const EXTENTS = [128, 512, 2048, 8192]; // metres across each level of the painted textures
 const PATCH_SIZE = 24; // texels read back under the eye
+// Free ride looks 7 m ahead. At 12.5 cm per texel a 15 m radius leaves
+// room for 3.75 m of reuse and four metres of travel during a delayed read.
+const RIDE_PATCH_SIZE = 240;
 
 const RIBBON_VERTEX = /* glsl */ `${HEADER}
 in vec3 position; // x, z, height
@@ -25,6 +28,7 @@ void main() {
 const RIBBON_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${HEIGHT_GLSL}${BED_GLSL}${LINES_GLSL}
 in vec3 vPos; in vec4 vRibbon;
 uniform float uTexel; // metres
+uniform bool uRiding;
 layout(location = 0) out vec4 oKind; // asphalt, gravel, dirt, and all of them plus creek bed; concrete is asphalt and gravel both at once
 layout(location = 1) out vec4 oShape; // height change, road paint (+) or bank (-), signed water depth, weight
 void main() {
@@ -68,6 +72,24 @@ void main() {
     // Marked 1 where the bridge hangs over it, and 2 back from a bridge's end.
     if (marks != 2) cover = kind.b = 0.75 * (1.0 - smoothstep(half_ - 0.1, half_ + 0.4, d + rag * 0.3));
     high = min(high, 0.0); w = marks == 1 ? 0.0 : undercut(d, half_) * (marks == 2 ? approach(along) : 1.0);
+  } else if (marks == 3) {
+    // Singletrack has one polished line, with looser gravel carried
+    // to the outside. vRibbon.z is the bank slope, as in singletrack.js.
+    float rise = -along * vRibbon.x;
+    high += rise * (1.0 + 0.48 * clamp(sign(rise) * d / half_, -1.0, 1.0));
+    w = 1.0 - smoothstep(half_ + 0.5, half_ + 2.0, d);
+    float drift = (valueNoise(vPos.xy * 0.37) - 0.5) * 0.38;
+    float edge = d + 0.36 * rag;
+    cover = 1.0 - smoothstep(half_ - 0.16, half_ + 0.22 + soft, edge);
+    float worn = 1.0 - smoothstep(0.15, 0.56, abs(vRibbon.x + drift + along * 0.54));
+    // Only bike trails use paint below -1. Preserve the worn line in
+    // the cut so it can catch the light separately from the shoulders.
+    if (uRiding) {
+      float gate = 4.0 * (vRibbon.w - float(code));
+      paint = -(2.0 + worn) * smoothstep(0.43, 0.84, cover) * smoothstep(0.0, 1.0, gate + 0.36 * rag);
+    }
+    kind.g = cover * (1.0 - worn) * clamp(0.08 + 0.48 * smoothstep(0.48, 1.0, edge / half_) + 0.32 * rag, 0.0, 0.78);
+    kind.b = cover - kind.g;
   } else {
     vec2 edge = roadEdge(surface);
     if (surface == 3) { cover = 1.0 - smoothstep(half_ - soft, half_ + soft, d); kind.r = cover * 0.75; kind.g = cover * 0.25; }
@@ -109,7 +131,8 @@ class GroundPaint {
     this.camera = new THREE.Camera();
     this.camera.updateProjectionMatrix = () => {};
     this.material = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3, vertexShader: RIBBON_VERTEX, fragmentShader: RIBBON_FRAGMENT, uniforms: { ...demUniforms, uWindow: this.window, uTexel: this.texel },
+      glslVersion: THREE.GLSL3, vertexShader: RIBBON_VERTEX, fragmentShader: RIBBON_FRAGMENT,
+      uniforms: { ...demUniforms, uWindow: this.window, uTexel: this.texel, uRiding: uniform(false) },
       depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
@@ -128,9 +151,30 @@ class GroundPaint {
     g.setAttribute('ribbon', new THREE.InterleavedBufferAttribute(b, 4, 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     const mesh = new THREE.Mesh(settled(g), this.material);
-    this.select = (x, z, half) => g.setDrawRange(...ribbonRange(ranges, x, z, half));
+    if (ranges) {
+      mesh.renderOrder = -1;
+      mesh.userData.select = (x, z, half) => g.setDrawRange(...ribbonRange(ranges, x, z, half));
+    } else {
+      // A run is compact enough to cull by its whole footprint.
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox;
+      mesh.userData.select = (x, z, half) => {
+        mesh.visible = x + half >= min.x && x - half <= max.x && z + half >= min.y && z - half <= max.y;
+      };
+    }
     mesh.frustumCulled = false;
     this.scene.add(mesh);
+    for (const w of this.windows) w.x = NaN;
+    return mesh;
+  }
+
+  // Where two trails meet, the selected run owns the height at the junction.
+  selectTrail(mesh, rider = null) {
+    this.rider = rider;
+    this.material.uniforms.uRiding.value = Boolean(mesh || rider);
+    if (this.trail) this.trail.renderOrder = 0;
+    this.trail = mesh;
+    if (mesh) mesh.renderOrder = 1;
     for (const w of this.windows) w.x = NaN;
   }
 
@@ -148,13 +192,13 @@ class GroundPaint {
   // Match the linear filtering of uPaintShape on the finest level around
   // the eye. Readback lags by a frame or two, so the patch spans several steps.
   shape(x, z, channel) {
-    const { window: w, values } = this.patch || {};
+    const { window: w, values, size = PATCH_SIZE } = this.patch || {};
     if (!w) return;
     const cell = 128 / (this.size / 2);
     const u = (x - w[0]) / cell - 0.5;
     const v = (z - w[1]) / cell - 0.5;
-    if (Math.min(u, v) < 0 || Math.max(u, v) >= PATCH_SIZE - 1) return;
-    const at = (i, j) => THREE.DataUtils.fromHalfFloat(values[(j * PATCH_SIZE + i) * 4 + channel]);
+    if (Math.min(u, v) < 0 || Math.max(u, v) >= size - 1) return;
+    const at = (i, j) => THREE.DataUtils.fromHalfFloat(values[(j * size + i) * 4 + channel]);
     const i = Math.floor(u);
     const j = Math.floor(v);
     return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j);
@@ -162,19 +206,25 @@ class GroundPaint {
 
   readLift(x, z) {
     if (this.reading) return;
+    // In free ride the contact patch is under the tyres, several metres
+    // ahead of the chase camera. Read once, after painting the new view.
+    if (this.rider) ({ x, z } = this.rider);
+    const size = this.rider ? RIDE_PATCH_SIZE : PATCH_SIZE;
     const { x: cx, z: cz } = this.windows[0];
     const cell = 128 / (this.size / 2);
-    const corner = [x - cx + 64, z - cz + 64].map((v) => clamp(Math.round(v / cell) - PATCH_SIZE / 2, 0, this.size / 2 - PATCH_SIZE));
+    const corner = [x - cx + 64, z - cz + 64].map((v) => clamp(Math.round(v / cell) - size / 2, 0, this.size / 2 - size));
     // Road and creek heights are fixed in world space, even when the texture scrolls.
     const left = cx - 64 + corner[0] * cell;
     const top = cz - 64 + corner[1] * cell;
-    // Keep half the patch in reserve for interpolation and movement while
-    // the next GPU read is in flight.
-    if (this.patch && Math.max(Math.abs(left - this.patch.window[0]), Math.abs(top - this.patch.window[1])) <= PATCH_SIZE / 4 * cell) return;
+    const reuse = size * cell / (this.rider ? 8 : 4);
+    if (this.patch?.size === size && Math.max(Math.abs(left - this.patch.window[0]), Math.abs(top - this.patch.window[1])) <= reuse) return;
     this.reading = true;
-    const values = new Uint16Array(PATCH_SIZE * PATCH_SIZE * 4);
-    this.renderer.readRenderTargetPixelsAsync(this.rt, corner[0], corner[1], PATCH_SIZE, PATCH_SIZE, values, undefined, 1).then(() => {
-      this.patch = { window: [left, top], values };
+    // Keep sampling the last complete patch until the new one arrives.
+    // Reuse the two larger bike buffers for the duration of the ride.
+    const values = (this.rider && this.spare) || new Uint16Array(size * size * 4);
+    this.renderer.readRenderTargetPixelsAsync(this.rt, corner[0], corner[1], size, size, values, undefined, 1).then(() => {
+      this.spare = size === RIDE_PATCH_SIZE && this.patch?.size === size ? this.patch.values : null;
+      this.patch = { window: [left, top], values, size };
     }).finally(() => { this.reading = false; });
   }
 
@@ -191,7 +241,7 @@ class GroundPaint {
       w.x = x;
       w.z = z;
       const half = w.extent / 2;
-      this.select?.(x, z, half);
+      for (const mesh of this.scene.children) mesh.userData.select(x, z, half);
       this.window.value.set(x - half, z - half, 1 / w.extent);
       this.texel.value = w.extent / tile;
       this.shared.uPaintWindow.value[k].set(x - half, z - half, 1 / w.extent, 0);
@@ -395,6 +445,8 @@ ${COVER_GLSL}${PAINT_GLSL}${BOUNCE_LIGHT_GLSL}${SURFACE}${TREETOP_GLSL}${CANOPY_
 in vec4 vBounce;
 in vec3 vWorld; in vec2 vShell, vRoots;
 uniform vec3 uCamera, uGroundMean[8];
+uniform vec4 uBike; // x, z, heading, clearance over the jump
+uniform float uFrontLift;
 uniform sampler2DArray uGroundA, uGroundN;
 uniform float uFrame;
 #ifdef DRY_DAY
@@ -581,6 +633,17 @@ void main() {
             lay(r, 5, slab, 2.6, xz, concrete);
           } else { r.colour = seal * kind.r + gravel * kind.g + dirt * kind.b + mix(stones, fine, sand) * bed + concrete * slab; r.weight = kind.a; }
           vec3 roadColour = r.colour / max(r.weight, 1e-4);
+          if (uBike.w >= 0.0 && shape.g < -1.0) {
+            // The tyres sweep loose orange shale to the outside of a
+            // turn. A paler, firmer strip runs through the red clay.
+            float grit = 0.55 * valueNoise(xz * 2.7) + 0.45 * valueNoise(xz * 13.0) - 0.5;
+            float swept = smoothstep(2.0, 3.0, -shape.g + 0.46 * grit);
+            float clay = smoothstep(1.0, 1.94, -shape.g);
+            vec3 tint = mix(vec3(0.96, 0.58, 0.38), vec3(1.25, 0.91, 0.65), swept);
+            roadColour *= mix(vec3(1.0), tint * (1.0 + grit * (0.68 - 0.38 * swept)), clay);
+            r.bump *= 1.0 + clay * (0.35 - 0.7 * swept);
+            gloss = max(gloss, clay * swept * (0.1 + 0.5 * uWet));
+          }
           roadColour = mix(roadColour, vec3(0.62, 0.61, 0.57), clamp(shape.g, 0.0, 1.0) * 0.85);
           made = mix(made, roadColour, kind.a);
           shift = mix(shift, r.bump / max(r.weight, 1e-4), kind.a);
@@ -617,6 +680,18 @@ void main() {
     #ifndef DRY_DAY
     dapple += lampLight(vWorld, nGround);
     #endif
+    // Fast-moving contact shadows cannot wait for a cached shadow tile.
+    // Separate the tyre patches and soften both as the bike leaves the lip.
+    if (uBike.w >= 0.0 && eye < 12.0) {
+      vec2 f = vec2(sin(uBike.z), -cos(uBike.z)), delta = xz - uBike.xy;
+      vec2 q = vec2(dot(delta, vec2(-f.y, f.x)), dot(delta, f));
+      float soft = 1.0 + uBike.w * 1.8;
+      float frame = exp(-dot(q * q, vec2(6.0, 1.65)) / soft);
+      float tyreSoft = soft + smoothstep(0.0, 0.45, q.y) * uFrontLift * 8.0;
+      q.y = abs(q.y) - 0.63;
+      float tyre = exp(-dot(q * q, vec2(130.0, 28.0)) / tyreSoft);
+      colour *= 1.0 - 0.32 * frame / soft - 0.56 * tyre / tyreSoft;
+    }
     surface = lightSurface(colour, nGround, toEye, s, open, 0.0, gloss, bounce, colour * dapple);
   }
   if (shell > 0.0) {
@@ -660,7 +735,7 @@ export class Ground {
       uGroundA: uniform(null), uGroundN: uniform(null),
       uGroundMean: uniform(manifest.textures.ground.means.map((m) => vec3(...m))),
       uShell: uniform(new THREE.Vector2(3900, 4800)),
-      uClearance: uniform(0),
+      uClearance: uniform(0), uBike: uniform(vec4(0, 0, 0, -1)), uFrontLift: uniform(0),
     };
   }
 

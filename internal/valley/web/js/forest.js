@@ -264,7 +264,8 @@ export async function unpackForest({ manifest, features, cover, from }, part) {
       const pz = Math.min(65535, Math.max(0, Math.round((z - PACK.z0) * PACK.zs)));
       const wx = px / PACK.xs + PACK.x0;
       const wz = pz / PACK.zs + PACK.z0;
-      const { y, off, half, yard } = ground(wx, wz);
+      const { y, off, half, yard, trail } = ground(wx, wz);
+      if (trail != null && trail < (h4 < 32 ? 1.5 : 0.85)) return;
       if (off < 0.5 && half >= 1.5) return;
       const m = !kept && made(wx, wz);
       if (m && (low || m.d < m.half + 0.2)) return;

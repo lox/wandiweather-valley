@@ -12,18 +12,17 @@ const MIN_LEVEL = -2; // 8 m patches underfoot
 const STRIDE = 2 ** (DEPTH - MIN_LEVEL); // patches per axis at the finest level
 const patchKey = (x, z, size) => Math.floor(x / size) * STRIDE + Math.floor(z / size);
 
-// Mark the patches touched by each creek quad, including the gravel
+// Mark the patches touched by each ribbon quad, including the gravel
 // beyond the water. A further 16 m at the coarser level keeps an 8 m
 // patch from meeting a 32 m one, even where a bend just clips a corner.
-function creekPatches({ data, index }, size, pad) {
-  const patches = new Set();
+function ribbonPatches({ data, index }, size, pad, z = 2, patches = new Set()) {
   for (let i = 0; i < index.length; i += 6) {
     const a = index[i] * 7, b = index[i + 2] * 7;
     if (data[a + 6] < 0) break; // ponds follow the creeks
     const x0 = Math.min(data[a], data[a + 7], data[b], data[b + 7]) - pad;
     const x1 = Math.max(data[a], data[a + 7], data[b], data[b + 7]) + pad;
-    const z0 = Math.min(data[a + 2], data[a + 9], data[b + 2], data[b + 9]) - pad;
-    const z1 = Math.max(data[a + 2], data[a + 9], data[b + 2], data[b + 9]) + pad;
+    const z0 = Math.min(data[a + z], data[a + z + 7], data[b + z], data[b + z + 7]) - pad;
+    const z1 = Math.max(data[a + z], data[a + z + 7], data[b + z], data[b + z + 7]) + pad;
     for (let x = Math.floor(x0 / size); x <= Math.floor(x1 / size); x++) {
       for (let z = Math.floor(z0 / size); z <= Math.floor(z1 / size); z++) patches.add(x * STRIDE + z);
     }
@@ -100,7 +99,13 @@ void main() {
   }
 
   setCreeks(water) {
-    this.creeks = { 16: creekPatches(water, 16, 4), 32: creekPatches(water, 32, 4 + 16) };
+    this.fine = { 16: ribbonPatches(water, 16, 4), 32: ribbonPatches(water, 32, 4 + 16) };
+  }
+
+  // Trail paint stores x, z, height. Water meshes store x, height, z.
+  addTrail(ribbon) {
+    ribbonPatches(ribbon, 16, 4, 1, this.fine[16]);
+    ribbonPatches(ribbon, 32, 4 + 16, 1, this.fine[32]);
   }
 
   // Lowest and highest ground in a patch, with room for trees above.
@@ -196,7 +201,7 @@ void main() {
       const finer = REACH * 2 ** (level - 1);
       // Split the last metre cells twice more underfoot so the mesh
       // follows narrow gravel shelves and the water cuts a ragged shore.
-      if (level > MIN_LEVEL && near2 < finer * finer && (level > 0 || this.creeks?.[size].has(patchKey(x, z, size)))) {
+      if (level > MIN_LEVEL && near2 < finer * finer && (level > 0 || this.fine?.[size].has(patchKey(x, z, size)))) {
         const half = size / 2;
         // Nearest first, so the depth test rejects hidden ground early.
         const right = eye.x > x + half ? 1 : 0;
@@ -207,7 +212,7 @@ void main() {
         // boundary the adjacent parent never splits, even underfoot.
         let sx = -1, sz = -1;
         if (level < 0) {
-          const parent = size * 2, neighbours = this.creeks[parent];
+          const parent = size * 2, neighbours = this.fine[parent];
           if (!neighbours.has(patchKey(x - size, z, parent))) sx = 0;
           else if (!neighbours.has(patchKey(x + size, z, parent))) sx = 1;
           if (!neighbours.has(patchKey(x, z - size, parent))) sz = 0;

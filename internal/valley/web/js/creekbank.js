@@ -18,10 +18,13 @@ export function bankHabitat(dem, { cell, width, height, x0, y1 }, map) {
   // and four-bit canopy fraction fit together in one byte per ten-metre cell.
   const cells = new Uint8Array(width * height);
   for (let i = 0; i < cells.length; i++) cells[i] = map[4 * i] | (map[4 * i + 2] & 0xf0);
-  return (x, z, nx, nz) => {
+  function packed(x, z) {
     const col = Math.floor((x - x0) / cell), row = Math.floor((z + y1) / cell);
-    if (col < 0 || row < 0 || col >= width || row >= height) return null;
-    const value = cells[row * width + col];
+    if (col < 0 || row < 0 || col >= width || row >= height) return 0;
+    return cells[row * width + col];
+  }
+  function habitat(x, z, nx, nz) {
+    const value = packed(x, z);
     const kind = value & 15, shade = (value >> 4) / 15;
     if (kind === 0 || (kind >= 2 && kind <= 4) || kind === 14) return null;
     const rise = (dem.at(x - nx * cell, z - nz * cell) - dem.at(x, z)) / cell;
@@ -29,7 +32,10 @@ export function bankHabitat(dem, { cell, width, height, x0, y1 }, map) {
     const open = kind === 1 || kind === 5;
     const damp = kind === 9 || kind === 10;
     return { shade, rise, scrub, open, damp };
-  };
+  }
+  // Fallen wood needs the same class without sampling the riverbank slope.
+  habitat.kind = (x, z) => packed(x, z) & 15;
+  return habitat;
 }
 
 // Follow the main stem through the same rings as LIMB_VERTEX. Clip each

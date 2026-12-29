@@ -212,6 +212,19 @@ test('a time jump during an ambient read still gets the new light', async () => 
   assert.equal(gpu.reads, 2);
 });
 
+test('the singletrack riding surface is enabled only while mounted, in both bike modes', () => {
+  const land = ground(renderer());
+  const { paint } = land;
+  const riding = () => paint.material.uniforms.uRiding.value;
+  assert.equal(riding(), false);
+  paint.selectTrail(null, { x: 5, z: 3 });
+  assert.equal(riding(), true);
+  paint.selectTrail({});
+  assert.equal(riding(), true);
+  paint.selectTrail(null);
+  assert.equal(riding(), false);
+});
+
 test('looking around on the spot reuses the ground patch until the eye moves', async () => {
   const gpu = renderer();
   const { paint } = ground(gpu);
@@ -416,6 +429,69 @@ test('small movements within a grid cell reuse the painted roads', () => {
   assert.equal(gpu.draws, 5, 'only the 128 m tile needs recentering');
   fly(4000);
   assert.equal(gpu.draws, 9, 'a cut refreshes every level immediately');
+});
+
+test('a free ride samples the surface under the wheels until the rider dismounts', async () => {
+  const gpu = renderer();
+  const { paint } = ground(gpu);
+  const bike = { x: 0, z: -5 };
+  const frame = async () => {
+    paint.update({ x: 0, z: 0 });
+    paint.readLift(0, 0);
+    await new Promise(setImmediate);
+  };
+  paint.selectTrail(null, bike);
+  await frame();
+  assert.equal(paint.waterDepth(0, -5.63), 0);
+  await frame();
+  assert.equal(gpu.reads, 1);
+  paint.selectTrail(null);
+  await frame();
+  assert.equal(paint.waterDepth(0, 0), 0);
+});
+
+test('a fast free ride keeps the chase eye, tyres and forward sightline on the road during delayed reads', async () => {
+  const gpu = renderer(), { paint } = ground(gpu);
+  const bike = { x: 0, z: 0 };
+  let complete;
+  const sizes = [];
+  gpu.readRenderTargetPixelsAsync = async (rt, x, z, w, h, values) => {
+    sizes.push(w);
+    values.fill(0x3c00);
+    await new Promise(resolve => { complete = resolve; });
+  };
+  const arrive = async () => {
+    complete();
+    complete = null;
+    await new Promise(setImmediate);
+  };
+  paint.update(bike);
+  paint.readLift(0, 0);
+  await arrive();
+  paint.selectTrail(null, bike);
+  paint.update(bike);
+  paint.readLift(0, 0);
+  assert.ok(complete, 'upgrade the walking patch even when mounting in place');
+  await arrive();
+  let delay = 0;
+  for (let frame = 1; frame <= 40; frame++) {
+    bike.x = frame; // 20 m/s at 20 fps, three frames for a read to arrive
+    for (const d of [-3.55, -0.63, 0.63, 7]) assert.equal(paint.lift(bike.x + d, 0), 1, `frame ${frame}, offset ${d}`);
+    if (complete && ++delay === 3) {
+      await arrive();
+      delay = 0;
+    }
+    paint.update(bike);
+    paint.readLift(bike.x - 3, 0);
+  }
+  assert.ok(sizes.length < 16, 'reuse the patch between updates');
+  paint.selectTrail(null);
+  if (complete) await arrive();
+  paint.update(bike);
+  paint.readLift(bike.x, 0);
+  await arrive();
+  assert.equal(sizes.at(-1), 24, 'back to the walking footprint');
+  assert.equal(paint.lift(bike.x, 0), 1);
 });
 
 test('small steps reuse the road patch and leave room for bilinear foot samples', async () => {
