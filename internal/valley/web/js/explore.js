@@ -254,7 +254,8 @@ export class Explorer extends EventTarget {
       p.fly(dt, aside || steering, ahead, air);
     }
     if (!canWalk(p.x, p.z) && (p.running || p.result)) return this.setMode('fly');
-    if (!p.result || (p.result === 'landed' && !p.runOut(dt, air))) {
+    // The first touchdown frame has already spent dt in flight.
+    if (!p.result || (p.result === 'landed' && !p.runOut(p.running ? dt : 0))) {
       this.glideView.follow(p, dt, this.calm.matches, air);
       return;
     }
@@ -423,9 +424,9 @@ export class Explorer extends EventTarget {
 
   // Height to stand at: the ground with its roads and creeks, or a floor or the deck
   // of a bridge that is not above the feet.
-  floor(x, z, feet) {
-    const { dem, ground, decks } = this.viewer;
-    let y = dem.at(x, z) + ground.paint.lift(x, z);
+  floor(x, z, feet, lift = this.viewer.ground.paint.lift(x, z)) {
+    const { dem, decks } = this.viewer;
+    let y = dem.at(x, z) + lift;
     for (let i = 0; i < decks.length; i += 7) {
       const ax = decks[i];
       const az = decks[i + 2];
