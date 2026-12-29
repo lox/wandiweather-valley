@@ -138,12 +138,6 @@ void main() {
   // stays fixed in the world and looking around never triggers an upload.
   shelter(eye) {
     const grid = this.grid.value, path = this.path.value, v = this.velocity.value;
-    const faces = this.habitat.nearbyRoofs(eye.x, eye.z);
-    if (!faces.length) {
-      this.faces = null;
-      grid.z = 0;
-      return;
-    }
     // Snap only the shelter slope. Its error over 20 m stays below half
     // a texel, avoiding a new texture for every weather interpolation.
     const slope = speed => Math.round(256 * speed / -v.y) / 256;
@@ -153,10 +147,12 @@ void main() {
     const sx = 1 / Math.hypot(1, dx), sz = 1 / Math.hypot(1, dz);
     const x = Math.round((eye.x + eye.y * dx) * sx / 8) * 8;
     const z = Math.round((eye.z + eye.y * dz) * sz / 8) * 8;
-    if (faces === this.faces && x === grid.x && z === grid.y && dx === path.x && dz === path.y) return;
-    this.faces = faces;
+    if (x === grid.x && z === grid.y && dx === path.x && dz === path.y) return;
     path.set(dx, dz, sx, sz);
     grid.set(x, z, 0);
+    // Query the full snapped patch so every ray stays valid until it moves.
+    const faces = this.habitat.nearbyRoofs(x / sx, z / sz, dx, dz, SPAN / (2 * sx), SPAN / (2 * sz));
+    if (!faces.length) return;
     const roof = this.roof.value ??= new THREE.DataTexture(new Float32Array(SIZE * SIZE), SIZE, SIZE, THREE.RedFormat, THREE.FloatType);
     const pixels = roof.image.data;
     pixels.fill(0);

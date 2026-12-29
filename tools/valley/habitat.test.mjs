@@ -165,3 +165,13 @@ test('wildlife keeps the cover classes, wooden post tops and connected water aft
   assert.equal(b.endBend, 0.7);
   assert.deepEqual(habitat.reaches(1000, 0), []);
 });
+
+test('a roof spanning several cells is returned once along a slanted rain path', () => {
+  const viewer = site();
+  viewer.roofs.push(-130, 126, 126, -126, 130, 126, -126, 130, 130, -130, 126, 130);
+  const habitat = new Habitat(viewer);
+  // For wind to the east and north, the panel projects around the origin.
+  assert.deepEqual(habitat.nearbyRoofs(0, 0, 1, -1), [viewer.roofs]);
+  assert.deepEqual(habitat.nearbyRoofs(0, 0, -1, 1), []);
+  assert.equal(habitat.sample(0, 1, 0).roof.gain, 0);
+});

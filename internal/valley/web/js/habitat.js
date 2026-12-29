@@ -13,8 +13,8 @@ const WATER = 112, ROOF = 24;
 const cell = v => Math.floor(v / 128);
 const key = (i, j) => i * 4096 + j;
 
-// Put a reach or roof in every cell you can hear it from. The mix at a cell
-// boundary is continuous because only silent sources enter or leave the list.
+// Acoustic sources include their audible range in the radius, so only
+// silent sources enter or leave the list at a cell boundary.
 function index(map, x, z, radius, part) {
   for (let j = cell(z - radius); j <= cell(z + radius); j++) {
     for (let i = cell(x - radius); i <= cell(x + radius); i++) {
@@ -152,7 +152,14 @@ export class Habitat {
       for (let i = 0; i < faces.length; i += 12) {
         const f = faces.subarray?.(i, i + 12) ?? faces.slice(i, i + 12);
         const radius = Math.max(...[3, 6, 9].map(j => Math.hypot(f[j] - f[0], f[j + 2] - f[2])));
-        index(this.roofs, f[0], f[2], radius + ROOF, f);
+        // Bin the visible panels by height as well as position. Keep the
+        // whole pitch in one band, extending its bounds over the ridge.
+        const level = cell(f[1]);
+        if (!this.roofs.has(level)) this.roofs.set(level, { cells: new Map(), low: Infinity, high: -Infinity });
+        const band = this.roofs.get(level);
+        band.low = Math.min(band.low, f[1], f[4], f[7], f[10]);
+        band.high = Math.max(band.high, f[1], f[4], f[7], f[10]);
+        index(band.cells, f[0], f[2], radius, f);
         if (faces !== ordinaryRoofs) index(this.soundRoofs, f[0], f[2], radius + ROOF, f);
       }
     }
@@ -190,8 +197,23 @@ export class Habitat {
     return this.streams.get(key(cell(x), cell(z))) ?? [];
   }
 
-  nearbyRoofs(x, z) {
-    return this.roofs.get(key(cell(x), cell(z))) ?? [];
+  // Sweep the rain patch upwind through each occupied band. Its centre
+  // at height y is (x - y * dx, z - y * dz). A panel can span many cells.
+  nearbyRoofs(x, z, dx = 0, dz = 0, rx = ROOF, rz = ROOF) {
+    const found = new Set();
+    for (const { cells, low, high } of this.roofs.values()) {
+      const x0 = cell(x - Math.max(low * dx, high * dx) - rx);
+      const x1 = cell(x - Math.min(low * dx, high * dx) + rx);
+      const z0 = cell(z - Math.max(low * dz, high * dz) - rz);
+      const z1 = cell(z - Math.min(low * dz, high * dz) + rz);
+      for (let j = z0; j <= z1; j++) {
+        for (let i = x0; i <= x1; i++) {
+          const faces = cells.get(key(i, j));
+          if (faces) for (const face of faces) found.add(face);
+        }
+      }
+    }
+    return [...found];
   }
 
   sample(x, y, z) {

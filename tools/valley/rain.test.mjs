@@ -111,3 +111,23 @@ test('streaks stop at a sloping veranda while rain falls just outside and above 
   draw(-700, 300);
   assert.equal(height(-700, 300), 0, 'no stale roof after flying into open country');
 });
+
+test('an upwind roof keeps sheltering distant drops across a camera cell boundary', () => {
+  // The camera crosses x=128. A drop 17 m away comes from a small roof more
+  // than 24 m from the camera, outside the acoustic footprint of that cell.
+  const habitat = new Habitat({
+    current: { water: { data: [], index: [] } }, verandas: [], footprints: [],
+    roofs: [98, 134, 63, 100, 134, 63, 100, 134, 65, 98, 134, 65],
+  });
+  const rain = new Rain(habitat);
+  rain.set(13, [15.25, 0]); // close to one metre east per metre of fall
+  for (const x of [127.9, 128.1]) {
+    rain.shelter({ x, y: 122, z: 64 });
+    const g = rain.grid.value, p = rain.path.value;
+    assert.ok(g.z, `missing upwind roof at x=${x}`);
+    const { width, data } = rain.roof.value.image;
+    const u = Math.floor((0.5 + ((111 + 122 * p.x) * p.z - g.x) * g.z) * width);
+    const v = Math.floor((0.5 + (64 - g.y) * g.z) * width);
+    assert.equal(data[v * width + u], 134);
+  }
+});
