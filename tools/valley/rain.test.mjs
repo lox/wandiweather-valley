@@ -41,6 +41,33 @@ test('drizzle submits fewer streaks than a downpour, with none when dry', () => 
   assert.equal(count(2), shower, 'the same drops return after a change of weather');
 });
 
+test('rain can blow under the windward eave while the roof shelters its lee', () => {
+  const faces = [[0, 24, -4, 4, 24, -4, 4, 24, 4, 0, 24, 4]];
+  const rain = new Rain({ nearbyRoofs: () => faces });
+  const { uRoof, uRoofGrid, uRoofPath } = rain.mesh.material.uniforms;
+  const draw = wind => {
+    frame.uCamera.value.set(2, 20, 0);
+    rain.set(13, [wind, 0]);
+    rain.draw(gpu, output, null, view());
+  };
+  const covered = (x, y) => {
+    const { width, data } = uRoof.value.image;
+    const g = uRoofGrid.value, p = uRoofPath.value;
+    const col = Math.floor((0.5 + ((x + y * p.x) * p.z - g.x) * g.z) * width);
+    const row = Math.floor((0.5 - g.y * g.z) * width);
+    return y <= data[row * width + col];
+  };
+  draw(7.5); // about two metres across in a four-metre fall
+  assert.ok(!covered(1, 20), 'the drop entered below the windward edge');
+  assert.ok(covered(3, 20) && covered(5, 20), 'the roof also shelters beyond the downwind wall');
+  assert.ok(!covered(3, 25), 'the drop is still above the roof');
+  const version = uRoof.value.version;
+  draw(7.50001);
+  assert.equal(uRoof.value.version, version, 'sub-texel weather changes reuse the projection');
+  draw(-7.5);
+  assert.ok(covered(1, 20) && !covered(3, 20), 'reversing the wind moves shelter to the other side');
+});
+
 test('streaks stop at a sloping veranda while rain falls just outside and above it', () => {
   const rain = new Rain(new Habitat({
     current: { water: { data: [], index: [] } },

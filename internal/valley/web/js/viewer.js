@@ -256,7 +256,7 @@ export class Viewer {
     this.warmSun = w.warmSun ?? true;
     this.haze = w.haze;
     this.air.setWeather(w);
-    this.rain.set(w.rain);
+    this.rain.set(w.rain, w.wind);
     const still = w.speed < 0.05;
     frame.uWind.value.set(still ? 1 : w.wind[0] / w.speed, still ? 0 : w.wind[1] / w.speed, w.speed, w.gust);
     frame.uWet.value = w.wet;
