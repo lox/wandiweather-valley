@@ -434,15 +434,6 @@ async function boot() {
     }
   });
   addEventListener('blur', () => vario.silence());
-  $('tour').addEventListener('click', () => {
-    if (explorer.stops) return explorer.leave();
-    resumeTimeline();
-    if (explorer.pilot) explorer.takeOff();
-    const state = show();
-    explorer.tour(TOUR.filter((p) => !clouded(p, state)).map(view));
-    press($('tour'), true);
-  });
-  explorer.addEventListener('leave', () => press($('tour'), false));
   explorer.addEventListener('stick', ({ detail }) => {
     const stick = $('stick');
     stick.hidden = !detail;
@@ -532,6 +523,18 @@ async function boot() {
     viewer.setSeason(viewer.time);
     report(state);
   };
+
+  const tour = $('tour');
+  tour.addEventListener('click', () => {
+    if (explorer.stops) return explorer.leave();
+    resumeTimeline();
+    if (explorer.pilot) explorer.takeOff();
+    const state = show();
+    explorer.tour(TOUR.filter((p) => !clouded(p, state)).map(view));
+    press(tour, true);
+  });
+  explorer.addEventListener('leave', () => press(tour, false));
+  tour.disabled = false;
 
   // Both the Glide button and a running launch can leave a preview.
   explorer.addEventListener('mode', () => {

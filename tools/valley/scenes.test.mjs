@@ -57,6 +57,17 @@ test('a scene link shares the preview without sharing the previous camera or ena
   assert.equal(sceneURL(weather, null, hash).href, start);
 });
 
+test('a preview consumes a one-shot flight so reloading after Exit restores the camera', () => {
+  const hash = '#13,830,3.8,270,-45,fly';
+  for (const key of ['scene', 'debug']) {
+    const start = 'https://example.test/valley?detail=3&' + key + '=mist&paraglide=landing' + hash;
+    const preview = sceneURL(start, 'mist', hash);
+    assert.equal(preview.search, '?detail=3&' + key + '=mist');
+    const exit = sceneURL(preview, null, hash);
+    assert.equal(exit.href, 'https://example.test/valley?detail=3' + (key === 'debug' ? '&debug=' : '') + hash);
+  }
+});
+
 test('switching scenes in debug mode retains stats and leaves one unambiguous preview', () => {
   for (const query of ['?debug=mist', '?debug=&scene=birds']) {
     const next = sceneURL('https://example.test/valley' + query + '#1,2,3,4,5', 'fog', '');

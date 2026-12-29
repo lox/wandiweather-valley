@@ -26,6 +26,7 @@ export function address({ view, mode }) {
 export function sceneURL(href, id, returnHash) {
   const url = new URL(href);
   const params = url.searchParams;
+  if (id) params.delete('paraglide'); // The preview supersedes a one-shot flight.
   if (params.has('debug')) {
     params.set('debug', id ?? '');
     params.delete('scene');
