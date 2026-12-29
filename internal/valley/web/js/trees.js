@@ -71,22 +71,32 @@ vec3 leafColour(int form, vec2 xz, float h) {
 `;
 
 export const LEAF_LIGHT_GLSL = /* glsl */ `${OBJECT_BOUNCE_GLSL}
-vec4 lightLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce, vec3 extra) {
+void lightLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce, out vec3 direct, out vec3 sky) {
   float nl = dot(n, uSunDir);
   float front = clamp((nl + 0.1) / 1.1, 0.0, 1.0), back = clamp((0.1 - nl) / 1.1, 0.0, 1.0);
   float glow = pow(clamp(-dot(toEye, uSunDir), 0.0, 1.0), 4.0);
   // Light coming through a leaf is yellower and more saturated than light off it.
   vec3 through = pow(albedo, vec3(0.88)) * vec3(1.05, 1.15, 0.55) * look.y;
-  vec3 direct = uSunLight / PI * sun * (albedo * front + through * (back + 0.75 * glow));
-  vec3 sky = (albedo * skyLight(normalize(n + vec3(0.0, 0.35, 0.0)), bounce) + through * skyLight(normalize(vec3(0.0, 0.35, 0.0) - n), bounce)) * ao;
+  direct = uSunLight / PI * sun * (albedo * front + through * (back + 0.75 * glow));
+  sky = (albedo * skyLight(normalize(n + vec3(0.0, 0.35, 0.0)), bounce) + through * skyLight(normalize(vec3(0.0, 0.35, 0.0) - n), bounce)) * ao;
   vec3 h = normalize(toEye + uSunDir);
   float nh = max(dot(n, h), 0.0), f = 0.04 + 0.96 * pow(1.0 - max(dot(h, toEye), 0.0), 5.0);
   direct += uSunLight * sun * look.x * f * (pow(nh, 22.0) * 0.62) * max(nl, 0.0) * ao;
-  vec3 L = direct + sky + extra;
+}
+float beamShare(vec3 direct, vec3 light) {
+  const vec3 luma = vec3(0.25, 0.60, 0.15);
+  return saturate(dot(direct, luma) / max(dot(light, luma), 1e-9));
+}
+`;
+
+const TREE_LIGHT_GLSL = /* glsl */ `${LEAF_LIGHT_GLSL}
+vec4 treeLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce) {
+  vec3 direct, sky;
+  lightLeaf(albedo, n, toEye, sun, ao, look, bounce, direct, sky);
+  vec3 L = direct + sky;
   // Leaves receive the moving shadow but not screen-space contacts.
   // Store their beam share between opaque (1) and tracked geometry (>1.5).
-  const vec3 luma = vec3(0.25, 0.60, 0.15);
-  return vec4(L, 1.0 + 0.5 * saturate(dot(direct, luma) / max(dot(L, luma), 1e-9)));
+  return vec4(L, 1.0 + 0.5 * beamShare(direct, L));
 }
 `;
 
@@ -247,7 +257,7 @@ void main() {
   vTone = leaf ? leafColour(form, place.xz, build.z) : vec3(bend.w, p.y, 0.0);
 }`;
 
-const MESH_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_LIGHT_GLSL}${LEAF_TURN_GLSL}${BARK_GLSL}${SHADOW_GLSL}
+const MESH_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${TREE_LIGHT_GLSL}${LEAF_TURN_GLSL}${BARK_GLSL}${SHADOW_GLSL}
 in vec3 vWorld, vCoord, vTone; in vec4 vNormal; flat in vec4 vLook; flat in int vLeaf; flat in float vHash;
 uniform sampler2DArray uLeafShape, uLeafInk, uLeafTilt, uBarkA, uBarkN;
 uniform vec3 uLeafMean[${LEAF_LAYERS}], uCamera;
@@ -308,7 +318,7 @@ void main() {
     float near = nearSun(vWorld, n, eye, noise);
     sun *= vLeaf == 1 ? within * mix(0.5 * vNormal.w, 1.0, near) : near;
   }
-  if (vLeaf == 1) o = lightLeaf(albedo, n, toEye, sun, ao, vLook.xy * vec2(1.0 + uWet, 1.0), bounce, vec3(0.0));
+  if (vLeaf == 1) o = treeLeaf(albedo, n, toEye, sun, ao, vLook.xy * vec2(1.0 + uWet, 1.0), bounce);
   else {
     vec3 direct = uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun, sky = skyLight(n, bounce) * ao;
     o = contactLight(albedo * (direct + sky), albedo * sky, albedo * direct);
@@ -386,7 +396,7 @@ void main() {
   gl_Position = uViewProj * vec4(fromCamera(vWorld), 1.0);
 }`;
 
-const CARD_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_LIGHT_GLSL}${LEAF_TURN_GLSL}${SHADOW_GLSL}${CARD_FRAGMENT_COMMON}
+const CARD_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${TREE_LIGHT_GLSL}${LEAF_TURN_GLSL}${SHADOW_GLSL}${CARD_FRAGMENT_COMMON}
 in vec3 vWorld, vTone; in vec2 vUv; in vec4 vView; in vec2 vShade; flat in vec4 vTree; flat in vec2 vLook;
 uniform vec3 uCamera;
 uniform vec2 uCardRange, uShell;
@@ -416,7 +426,7 @@ void main() {
   vec3 bounce = bounceAt(vWorld.xz, cloud, uWet);
   if (sun > 0.001) sun *= eye < uNearReach ? min(nearSun(vWorld, n, eye, noise), mix(1.0, vShade.x, smoothstep(0.75, 1.0, eye / max(uNearReach, 1.0)))) : vShade.x;
   vec3 c = a.rgb * a.rgb;
-  if (b.a > 0.5) o = lightLeaf(c / 0.35 * vTone, n, toEye, sun, b.z, vLook * vec2(1.0 + uWet, 1.0), bounce, vec3(0.0));
+  if (b.a > 0.5) o = treeLeaf(c / 0.35 * vTone, n, toEye, sun, b.z, vLook * vec2(1.0 + uWet, 1.0), bounce);
   else o = vec4(c * (1.0 - 0.45 * uWet) * (uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun + skyLight(n, bounce) * b.z), 1.0);
 }`;
 

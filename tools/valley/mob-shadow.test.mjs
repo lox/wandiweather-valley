@@ -62,22 +62,42 @@ test('only the kangaroo index prefix casts, reusing the animated vertex data and
   assert.equal(near.cascades[0].centre.x, 21);
 });
 
-test('both grass detail levels send their direct light to the same shadow pass as the terrain', () => {
+test('terrain and meadow foliage share both live shadow maps', () => {
   const { near, update } = setup();
   const air = new Air({ render() {}, setRenderTarget() {} }, {
     near, sky: { uniforms: {} }, ridges: {}, floor: { data: new Uint16Array(1), size: 1 }, shared: noClouds(),
     ground: { paint: { shared: {} }, terrain: { demUniforms: {} } },
   });
-  const meadow = new Meadow({});
+  const meadow = new Meadow({ ...near.mob.shared, ...near.moving.shared });
   update();
   assert.equal(air.compose.uniforms.uMobDepth.value, near.mob.rt.depthTexture);
   assert.equal(air.compose.uniforms.uMobStrength.value, 1);
   assert.equal(air.compose.uniforms.uMovingDepth, near.moving.shared.uMovingDepth);
   assert.match(air.compose.fragmentShader, /max\(moving, mobShade/);
+  for (const { mesh } of [meadow.close, meadow.blades, meadow.tufts, meadow.sward, meadow.ferns, meadow.plants, meadow.sedges]) {
+    const { uniforms, fragmentShader } = mesh.material;
+    assert.equal(uniforms.uMobDepth, air.compose.uniforms.uMobDepth);
+    assert.equal(uniforms.uMovingDepth, air.compose.uniforms.uMovingDepth);
+    assert.match(fragmentShader, /moving = movingShade\(vWorld\)/);
+    assert.match(fragmentShader, /max\(moving, mobShade\(vWorld\)\)/);
+  }
+});
+
+test('meadow shadows remove direct RGB while preserving cool skylight and local lamps', () => {
+  const meadow = new Meadow({});
   for (const { mesh } of [meadow.blades, meadow.sward]) {
-    // Preserve the direct share in alpha, without shading the grass twice.
-    assert.match(mesh.material.fragmentShader, /o = lit\(/);
-    assert.doesNotMatch(mesh.material.fragmentShader, /mobShade/);
+    const { fragmentShader } = mesh.material;
+    assert.match(fragmentShader, /o = lit\(/);
+    assert.match(fragmentShader, /vec3 fill = sky \+ albedo \* ao \* lampLight\(vWorld, n\)/);
+    assert.match(fragmentShader, /direct \* \(1\.0 - moving\) \+ fill/);
+    // Only the change in luminance goes to temporal filtering. Never send a
+    // tree's beam share (1–1.5) that would shade the same grass again in air.
+    assert.match(fragmentShader, /shadow = moving \* beamShare\(direct, direct \+ fill\)/);
+    assert.match(fragmentShader, /shadow > 0\.0 \? 4\.0 \+ shadow : 1\.0/);
+  }
+  for (const { mesh } of [meadow.wood, meadow.logs, meadow.limbs]) {
+    assert.match(mesh.material.fragmentShader, /o = contactLight\(/);
+    assert.doesNotMatch(mesh.material.fragmentShader, /uMovingDepth|uMobDepth/);
   }
 });
 
