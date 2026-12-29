@@ -1,9 +1,12 @@
+import { buildRoadside } from './roadside/route.js';
+import { footings } from './roadside/cutting.js';
+import { turnout } from './roadside/turnout.js';
 // Off-thread decoding and geometry building. Each task returns typed arrays
 // that move to the main thread without copying.
 import { decodeHeights, decodePlanes, gunzip } from './decode.js';
 import { Dem, HeightGrid, encodeHalf, valleyFloor } from './dem.js';
 import { unpackForest } from './forest.js';
-import { growTrees } from './grow.js';
+import { growPollards, growTrees } from './grow.js';
 import { buildLandmarks } from './landmarks.js';
 import { paintLeaves } from './leaves.js';
 import { findPaddocks } from './paddocks.js';
@@ -66,18 +69,21 @@ const tasks = {
 
   async features() {
     features = JSON.parse(new TextDecoder().decode(await gunzip(manifest.files[manifest.features])));
+    const route = features.roadside = buildRoadside(features);
     features.landmarks = buildLandmarks(features, dem, manifest.signs);
-    return { places: features.places };
+    features.landmarks.yards.push(...footings(route.line, features.landmarks.ground));
+    features.landmarks.yards.push(...turnout(route.line, features.landmarks.ground));
+    return { profile: route.profile, places: features.places };
   },
 
   ribbons: () => buildRibbons(features),
 
   structures: () => ({
-    ...buildStructures(features, dem),
+    ...buildStructures(features, dem, manifest),
     paddocks: findPaddocks(landCover, manifest.cover, features, dem),
   }),
 
-  trees: ({ leafSize }) => ({ shapes: growTrees(), leaves: paintLeaves(leafSize) }),
+  trees: ({ leafSize }) => ({ shapes: growTrees(), pollards: growPollards(), leaves: paintLeaves(leafSize) }),
 
   forest: ({ from }, part) => unpackForest({ manifest, features, cover: landCover, from }, part),
 };

@@ -101,6 +101,15 @@ void main() {
 
   setCreeks(water) {
     this.creeks = { 16: creekPatches(water, 16, 4), 32: creekPatches(water, 32, 4 + 16) };
+    // Use the same close tessellation on the cutting and the scored shoulders.
+    for (const size of [16, 32]) {
+      const pad = size === 16 ? 4 : 20;
+      for (const [a, b, c, d] of [[266, 296, -2724, -2440], [-237, -185, 1250, 1530]]) {
+        for (let x = a - pad; x <= b + pad; x += 4) {
+          for (let z = c - pad; z <= d + pad; z += 4) this.creeks[size].add(patchKey(x, z, size));
+        }
+      }
+    }
   }
 
   // Lowest and highest ground in a patch, with room for trees above.

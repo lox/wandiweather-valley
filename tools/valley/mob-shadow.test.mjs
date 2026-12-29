@@ -83,6 +83,18 @@ test('terrain and meadow foliage share both live shadow maps', () => {
   }
 });
 
+test('pasture flowers and stems pass through the same shadow tag as grass', () => {
+  const meadow = new Meadow({});
+  for (const { mesh } of [meadow.tufts, meadow.sward]) {
+    const { defines, fragmentShader } = mesh.material;
+    assert.equal(defines.PASTURE, 1);
+    // lit already returns RGBA, including the amount of blocked light.
+    assert.match(fragmentShader, /o\s*=\s*lit\(petals,/);
+    assert.match(fragmentShader, /o\s*=\s*lit\(vTone,/);
+    assert.doesNotMatch(fragmentShader, /vec4\(lit\(/);
+  }
+});
+
 test('meadow shadows remove direct RGB while preserving cool skylight and local lamps', () => {
   const meadow = new Meadow({});
   for (const { mesh } of [meadow.blades, meadow.sward]) {

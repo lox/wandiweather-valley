@@ -31,8 +31,22 @@ const FOLIAGE = [
   { leaf: [0.082, 0.094, 0.048], seen: [0.0290, 0.0295, 0.0120], gloss: 0.6, thin: 0.35 }, // snow gum
   { leaf: [0.060, 0.076, 0.035], seen: [0.0340, 0.0328, 0.0129], gloss: 0.4, thin: 0.35 }, // wattle
   { leaf: [0.063, 0.096, 0.060], seen: [0.0360, 0.0360, 0.0125], gloss: 0.49, thin: 0.55 }, // willow
+  { leaf: [0.067, 0.118, 0.029], seen: [0.036, 0.036, 0.0125], gloss: 0.35, thin: 0.64 }, // avenue
+  { leaf: [0.043, 0.022, 0.027], seen: [0.036, 0.036, 0.0125], gloss: 0.36, thin: 0.43 }, // purple-leaved ornamental
 ];
-const DECIDUOUS = [FORM.broadleaf, FORM.poplar, FORM.apple, FORM.nut, FORM.willow];
+const DECIDUOUS = [FORM.broadleaf, FORM.poplar, FORM.apple, FORM.nut, FORM.willow, FORM.avenue, FORM.purpleLeaf];
+
+// The last packed form is a colour morph, sharing geometry and winter
+// silhouettes with broadleaf trees. Both the mesh and card passes use this
+// table so a colour change costs no extra views in the 32-shape atlas.
+export function formShapes(shapes) {
+  return FOLIAGE.map((_, f) => {
+    const form = f === FORM.purpleLeaf ? FORM.broadleaf : f;
+    const own = shapes.filter((s) => s.form === form);
+    const slim = own.filter((s) => s.below);
+    return { first: shapes.indexOf(own[0]), full: own.length - slim.length, slim: slim.length, below: slim[0]?.below ?? 0 };
+  });
+}
 
 const TREE_GLSL = /* glsl */ `
 uniform vec3 uLeafColour[${FOLIAGE.length}], uSeen[${FOLIAGE.length}];
@@ -61,7 +75,8 @@ vec3 leafColour(int form, vec2 xz, float h) {
   c.r *= 0.93 + 0.14 * fract(h * 3.7);
   if (sheds(form)) {
     c *= mix(vec3(0.70, 0.76, 0.92), vec3(1.22, 1.10, 0.86), fract(h * 13.7)); // from oak and elm to lime and ash
-    c = mix(c, vec3(0.105, 0.165, 0.036), uLeaf.z * 0.8);
+    vec3 fresh = form == ${FORM.purpleLeaf} ? vec3(0.13, 0.04, 0.046) : vec3(0.105, 0.165, 0.036);
+    c = mix(c, fresh, uLeaf.z * 0.8);
     float turn = clamp(uLeaf.y * 1.7 - 0.7 * fract(h * 5.3), 0.0, 1.0), pickHue = fract(h * 11.7);
     vec3 fall = (form == 5 || form == ${FORM.willow}) ? vec3(0.46, 0.30, 0.035) : pickHue < 0.45 ? vec3(0.44, 0.24, 0.03) : pickHue < 0.75 ? vec3(0.36, 0.11, 0.022) : vec3(0.21, 0.035, 0.02);
     c = mix(c, fall, turn);
@@ -493,7 +508,7 @@ export class Trees {
     this.detail = 1; // scales the distances at which detail drops
   }
 
-  async load({ shapes, leaves }, { barkSize, frame: cell }) {
+  async load({ shapes, pollards, leaves }, { barkSize, frame: cell }) {
     const { files, textures } = this.manifest;
     const array = (data, options) => uniform(arrayTexture(data, leaves.size, leaves.layers, options));
     const bark = (kind) => loadArray(Array.from({ length: textures.bark.count }, (_, i) => files[`tex/bark-${i}-${kind}.webp`]), barkSize);
@@ -504,7 +519,7 @@ export class Trees {
       uLeafColour: uniform(FOLIAGE.map((f) => vec3(...f.leaf))), uSeen: uniform(FOLIAGE.map((f) => vec3(...f.seen))), uLeafLook: uniform(FOLIAGE.map((f) => vec2(f.gloss, f.thin))),
       ...pick('uLeaf'),
     };
-    this.shapes = shapes.map((s) => {
+    this.shapes = [...shapes, ...pollards].map((s) => {
       let wide = 0;
       let high = 0.5; // a few leaves stand above the nominal height
       const p = s.lods[0].position;
@@ -521,17 +536,16 @@ export class Trees {
       });
       return { ...s, wide, high, lods };
     });
-    this.forms = FOLIAGE.map((_, f) => {
-      const own = this.shapes.filter((s) => s.form === f);
-      const slim = own.filter((s) => s.below);
-      return { first: this.shapes.indexOf(own[0]), full: own.length - slim.length, slim: slim.length, below: slim[0]?.below ?? 0 };
-    });
+    // Close and middle meshes for the pollarded elms use the same distant
+    // crown as other avenue trees, including when rebaking at a new size.
+    this.atlasShapes = this.shapes.slice(0, shapes.length);
+    this.forms = formShapes(this.atlasShapes);
     this.bake(cell);
   }
 
   // Draws every shape from all round, in the leaf uLeaf gives it.
   bake(cell) {
-    const { renderer, shapes } = this;
+    const { renderer, atlasShapes: shapes } = this;
     const rows = Math.ceil(shapes.length / COLUMNS);
     const w = COLUMNS * AZIMUTHS * cell;
     const h = rows * ELEVATIONS * cell;
@@ -715,7 +729,7 @@ void main() { vec2 size; if (textureLod(uPictureA, pictureUv(vUv, vView.xy, vSha
     }
   }
 
-  addBlock({ x0, z0, data, starts, tall }) {
+  addBlock({ x0, z0, data, starts, tall, pollards }) {
     const buffer = new THREE.InstancedInterleavedBuffer(data, 4);
     // Bound the whole picture, even for a tilted view, using the largest
     // atlas frame of each species. See pictureCorner and the 4% atlas rim.
@@ -742,7 +756,7 @@ void main() { vec2 size; if (textureLod(uPictureA, pictureUv(vUv, vView.xy, vSha
         radius = Math.max(radius, 2 * w + 0.5 * h * shape.high);
         height = Math.max(height, h);
       }
-      this.tiles.push({ x: x0 + (t & 3) * 256, z: z0 + (t >> 2) * 256, lo: PACK.y0 + lo / PACK.ys, hi: PACK.y0 + hi / PACK.ys + 45, data, start, count, tall: tall[t], buffer, top, radius, height });
+      this.tiles.push({ x: x0 + (t & 3) * 256, z: z0 + (t >> 2) * 256, lo: PACK.y0 + lo / PACK.ys, hi: PACK.y0 + hi / PACK.ys + 45, data, start, count, tall: tall[t], buffer, top, radius, height, pollards });
     }
   }
 
@@ -799,8 +813,13 @@ void main() { vec2 size; if (textureLod(uPictureA, pictureUv(vUv, vView.xy, vSha
     const ratio = 0.05 + 0.05 * (kind >> 4);
     const { first, full, slim, below } = this.forms[out.form];
     out.shape = ratio < below - 0.01 ? first + full + ((x + z * 3) % slim) : first + ((x + z * 3) % full);
-    out.wide = (ratio * out.height) / this.shapes[out.shape].radius;
     out.turn = (((x * 11 + z * 5) % 509) / 509) * 6.28318;
+    const pollard = tile.pollards?.[i];
+    if (pollard) {
+      out.shape = this.atlasShapes.length + pollard.variant;
+      out.turn = pollard.turn;
+    }
+    out.wide = (ratio * out.height) / this.shapes[out.shape].radius;
     out.hash = ((x * 7 + z * 13) % 1021) / 1021;
     return out;
   }
