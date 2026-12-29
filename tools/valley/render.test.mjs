@@ -501,3 +501,15 @@ test('a cast shadow changes history weight without moving the ground with its ca
   assert.match(resolve, /if \(lost\).*cloud\)/);
   assert.match(resolve, /k = max\(k, smoothstep\(.*abs\(cloud - recentCloud\)/);
 });
+
+test('a soft shadow leaving textured grass retires its colour and coverage together', () => {
+  const { fragmentShader: resolve } = new Post().temporal;
+  // A 4% shadow stores -1.01. Once the pixel reads -1, the next frame
+  // cannot tell that any dark colour remains, even if the clamp allowed it.
+  const ground = resolve.slice(resolve.indexOf('if (!moving && !distant'));
+  assert.match(ground, /if \(cloud == -1\.0\) k = 1\.0;/);
+  // On a partially lit edge, carry exactly as much old coverage as colour.
+  // Exclude sky, cloud and moving-object history from this blend.
+  assert.match(ground, /recentCloud >= -1\.25 && recentCloud <= -1\.0\) cloud = mix\(recentCloud, cloud, k\);/);
+  assert.match(ground, /mix\(old, now, k\).*cloud\);/);
+});

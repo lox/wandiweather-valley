@@ -110,6 +110,10 @@ void main() {
   // both edges of a passing shadow. Steady shade keeps accumulating.
   if (!moving && !distant && (cloud < -1.0 || recentCloud < -1.0)) {
     k = max(k, smoothstep(0.0, 0.03, abs(cloud - recentCloud)));
+    // A fully cleared pixel loses the last evidence of the shadow. Drop
+    // its old colour too. On a soft edge keep both histories in step.
+    if (cloud == -1.0) k = 1.0;
+    else if (recentCloud >= -1.25 && recentCloud <= -1.0) cloud = mix(recentCloud, cloud, k);
   }
   // Birds and other wings move independently of both terrain and pilot.
   // Prefer this frame so a thin canopy stays visible against the sky.
