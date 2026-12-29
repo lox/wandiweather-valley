@@ -21,6 +21,11 @@ export const PLACES = [
   { name: 'Huggins Lookout', about: 'Above Bright', x: -1508, north: 4478.2, height: 1.7, bearing: 345, tilt: -8 },
   { name: 'Kangaroo paddock', about: 'Watch for eastern greys at dawn or dusk', x: 75, north: 308, height: 1.7, bearing: 180, tilt: -4 },
   { name: 'Kookaburra gum', about: 'Look up into the branches by day', x: -172.82, north: 667.51, height: 1.7, bearing: 123, tilt: 34 },
+  { name: 'Cobden Street', about: 'Under the street trees in Bright', x: -1560.5, north: 5492.7, height: 1.7, bearing: 111, tilt: 1 },
+  { name: 'The avenue', about: 'Pasture and Bennetts Trail', x: 100.9, north: 3193.6, height: 1.7, bearing: 166, tilt: 1 },
+  { name: 'Dunphys Hill', about: 'The town sign above the cutting', x: 284.5, north: 2713.8, height: 1.7, bearing: 145, tilt: 9 },
+  { name: 'A valley through time', about: 'Painted sign beyond the crest', x: 269.1, north: 2460.2, height: 1.7, bearing: 163, tilt: 5 },
+  { name: 'Taylors Bridge', about: 'The single-lane crossing', x: -218.8, north: -1198.1, height: 1.7, bearing: 172, tilt: 0 },
   { name: 'Over the village', about: 'From the air', ...VILLAGE },
 ];
 

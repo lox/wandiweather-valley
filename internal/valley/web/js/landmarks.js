@@ -14,6 +14,7 @@ import { bandstand, gate, pavilion, playground } from './park.js';
 import { pub } from './pub.js';
 import { banks } from './ribbons.js';
 import { school } from './school.js';
+import { tinShed } from './roadside/shed.js';
 import { Solid } from './solid.js';
 
 const RAD = Math.PI / 180;
@@ -23,6 +24,7 @@ const NEAR = 260; // metres from which the smallest things show
 // the middles of the surveyed outlines it takes the place of.
 const LANDMARKS = [
   { build: pub, at: [247.5, 192.6], faces: 106.6, instead: [[247.5, 192.6]] },
+  { build: tinShed, at: [253.9, 2384.55], faces: 90, instead: [[256.4, 2377.7]] },
   { build: shop, at: [-291, -823], faces: 88, instead: [] }, // too new to be in the survey: see docs/VALLEY.md
   { build: packing, at: [-375.2, -900.7], faces: 6.8, instead: [[-390.2, -957.6]] },
   { build: cafe, at: [-167.8, 1349.6], faces: 78.5, instead: [[-167.8, 1349.6]] },

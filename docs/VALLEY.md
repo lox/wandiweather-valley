@@ -14,7 +14,7 @@ The model covers 10 km by 18 km at full detail, from Bright to the head of Morse
 | Buildings | Overture outlines, about half with heights | Position and shape are mapped. Walls, roofs, windows and verandas are typical, not real, except at the [public landmarks](#public-landmarks). |
 | Creeks | OpenStreetMap for Morses, its west branch, Growlers and Snowy, and Vicmap for the rest | The viewer follows the mapped course, with small shifts to avoid roads. It generates the bed, sandbars, rocks, vegetation and fallen timber. Flow speed is an estimate based on slope and the cross section under water. |
 | Roads, bridges, dams | OpenStreetMap | Position is mapped. A way that crosses a flowing creek with no bridge mapped gets a plain one. The two swing bridges follow photos. |
-| Fences, grass, undergrowth, fallen wood | None | Fences follow Vicmap property lines. The rest is a guess from photos, placed by land cover. |
+| Fences, grass, undergrowth, fallen wood | Local roadside observations and land cover | Away from the modelled road, fences follow Vicmap property lines. The rest is a guess from photos, placed by land cover. |
 | Sun, Moon, stars | Computed | Sun and Moon within 0.1° of PyEphem while they are up. |
 
 Vicmap's 1 m LiDAR and aerial photos would be better, but their licences do not allow this use.
@@ -39,6 +39,22 @@ The places people visit are built by hand to match photos of them. [`landmarks.j
 - The photos are not in the repository, because other people hold the rights to them.
 
 To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The Places menu and its standing spots are in [`places.js`](../internal/valley/web/js/places.js).
+
+## From Bright along Morses Creek Road
+
+Choose **Cobden Street**, **The avenue**, **Dunphys Hill**, **A valley through time** or **Taylors Bridge** in the places list to see the public road at walking height. The first sign is above the cutting. The illustrated panel stands further along, beyond the crest.
+
+The [roadside model](../internal/valley/web/js/roadside/route.js) adds the street trees, kerbs, signs, fences, overhead lines, orchard netting and bridge approaches. The public landscape is an interpretation of summer observations. Distances, species, dimensions, artwork and the shape of the cutting are estimates. The bridge taper and the bank profiles are visual corrections to the map. The model is unsuitable for navigation or measurements.
+
+- [Layout](../internal/valley/web/js/roadside/layout.js) contains only baked scene geometry and ground material codes. The worker builds the rest from the streets and terrain packaged with the viewer. There is no runtime survey dependency.
+- [Alignment](../internal/valley/web/js/roadside/alignment.js) measures along Morses Creek Road from Coronation Avenue. The left side is positive looking towards Wandiligong. If a map rebuild changes the road, check the tie points in Bright, at the cutting and at Taylors Bridge before publishing.
+- [Roadside trees](../internal/valley/web/js/forest.js) take precedence over the older aerial canopy in the observed gaps on each side of the road. Beyond those gaps, a roadside tree at least 8 m tall supersedes an aerial tree of that size within 2 m of its trunk. The model checks the roadside position for obstructions first. This rule leaves landmark plantings and orchard rows alone. The young end of one orchard at Taylors Bridge has smaller crowns on the same row centres.
+- The tree records encode 16 forms. Purple-leaved ornamentals use the deciduous broadleaf shapes at both detail levels and in the distance atlas. Their summer colour stays distinct from green broadleaves. The poplar shape carries foliage up the central stem so its tip remains connected in the tall windbreaks.
+- [Road signs](../internal/valley/web/js/roadside/panels.js) share the existing landmark sheet. [Drains](../internal/valley/web/js/roadside/drains.js) and [cut faces](../internal/valley/web/js/roadside/cutting.js) use matching ground heights for the renderer and the worker that seats the posts.
+- The [Cobden Street elms](../internal/valley/web/js/roadside/bright.js) have individual placements and orientations. At street level three branching patterns give the trees their low forks, wide bowls and projecting side limbs. They share the existing avenue silhouette at long range.
+- The [iron shed](../internal/valley/web/js/roadside/shed.js) replaces the simple building beside the heritage panel. A timber fence fronts the [hotel](../internal/valley/web/js/pub.js), with a separate path through its barrel planters. The [turnout](../internal/valley/web/js/roadside/turnout.js) has a worn gravel loop with the paddock fence set back behind it.
+- [Apple netting](../internal/valley/web/js/roadside/nets.js) covers the three modelled blocks from November through May and hangs in bundles along the wires from June through October. The [viewer](../internal/valley/web/js/built.js) uses the scene date in Melbourne time for both the mesh and its shadow. The months are estimates. [Australian growers](https://apal.org.au/four-growers-share-their-insights-into-netting-options/) describe tying nets up in winter and releasing them after flowering. [Nightingale Bros](https://www.nightingalebros.com.au/frequently-asked-questions.html) lists a February to June picking season. Exact dates for individual blocks are unknown.
+- Keep personal travel history, driveways, vehicle imagery and reference photos out of the viewer. The public viewpoints above use road geometry.
 
 ## Weather
 
