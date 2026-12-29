@@ -7,9 +7,14 @@ description = "Build the static Valley preview"
 run = '''
 set -eu
 d=tools/valley/cloudflare
-rm -rf "$d/dist"
-go run ./cmd/valley-export "$d/dist"
-cp "$d/_headers" "$d/dist/"
+stage=$(mktemp -d "$d/.build.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+go run ./cmd/valley-export "$stage/site"
+# Keep Wrangler's watched directory in place across rebuilds.
+mkdir -p "$d/dist"
+rm -rf "$d/dist/valley" "$d/dist/api"
+cp -R "$stage/site/valley" "$d/dist/"
+cp "$d/_headers" "$stage/site/index.html" "$d/dist/"
 '''
 
 [tasks.dev]
