@@ -263,7 +263,7 @@ To compare moving sunlight on the gravel, select **Full** detail and reload `/va
 
 B and C trace three refracted rays 5 mm apart around the estimated source of light for each visible pebble. B uses the inverse area of the projected patch. C estimates the concentration from the same spread and the displacement from a flat surface. Both hold the local current and depth constant over the patch and use the three moving ripple bands, omitting rain rings and individual wake crests from the light calculation.
 
-Run `uv run tools/valley/caustics.py > internal/valley/web/js/caustics.js` to regenerate the four-unit network and print held-out errors. The trainer deposits rays into 5 mm cells on 48 periodic wave patches and tests on 16 new patches. The scores compare light density against synthetic waves, not the appearance of the real creek.
+Run `dst=internal/valley/web/js/caustics.js; uv run tools/valley/caustics.py > "$dst.tmp" && mv "$dst.tmp" "$dst"` to regenerate the four-unit network and print held-out errors. The trainer deposits rays into 5 mm cells on 48 periodic wave patches and tests on 16 new patches. The scores compare light density against synthetic waves, not the appearance of the real creek.
 
 With the preview running and Google Chrome installed on a Mac, run `uv run tools/valley/compare-caustics.py http://localhost:8081/valley /tmp/creek` (substitute your port and a new output directory). The script prints the renderer and median GPU time per frame, saves 120 matched PNGs per mode and checks six frames in shade. It runs Full detail at 960×540, pixel ratio 1, with 24 warm-up frames and 1/30 second steps. WebGL timers cover 12 batches of 20 complete frames per mode, reversing the order each batch. Capture runs separately.
 

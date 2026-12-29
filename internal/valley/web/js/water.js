@@ -282,10 +282,12 @@ void main() {
   vec3 murk = pool ? vec3(0.35, 0.06, 0.035) : still ? vec3(1.9, 1.35, 1.9) : vec3(1.46, 1.12, 1.47);
   vec3 cloudy = pool ? vec3(0.01, 0.13, 0.16) : still ? vec3(0.035, 0.036, 0.018) : vec3(0.003, 0.005, 0.002);
   vec3 path = exp(-murk * depth * (1.0 + 1.0 / max(-into.y, 0.4)));
-  vec3 light = uSunLight / PI * max(0.0, uSunDir.y) * sun * 0.93 + skyLight(vec3(0.0, 1.0, 0.0)) * (1.0 - 0.55 * blocked);
+  vec3 direct = uSunLight / PI * max(0.0, uSunDir.y) * sun * 0.93;
+  vec3 light = direct + skyLight(vec3(0.0, 1.0, 0.0)) * (1.0 - 0.55 * blocked);
+  vec3 bed = pool ? vec3(0.45, 0.6, 0.62) : stones;
   // Concentrate sunlight into fine moving seams over the pebbles.
   #ifdef FOCUS
-  float net = 1.0;
+  vec3 bedLight = light;
   mat2 surface = mat2(dx, dy);
   if (sun > 0.0 && px < 0.10 && abs(determinant(surface)) > 1e-10) {
     // Back-project the visible pebble through flat water. Hold local current
@@ -305,13 +307,15 @@ void main() {
     #else
       float gain = 1.0 / max(abs(determinant(mat2(1.0) + j)), 1.0 / 3.0);
     #endif
-    net += sun * (clamp(gain, 0.25, 3.0) - 1.0) * (1.0 - smoothstep(0.015, 0.10, px));
+    bedLight += direct * (clamp(gain, 0.25, 3.0) - 1.0) * (1.0 - smoothstep(0.015, 0.10, px));
   }
+  bed = bed * bedLight * path;
   #else
   float caustic = valueNoise(bedAt * 7.0 + g * 3.0 + 0.30 * uTime);
   float net = 1.0 + sun * (0.72 * (1.0 - smoothstep(0.0, 0.15, abs(caustic - 0.5))) - 0.16) * (1.0 - smoothstep(0.015, 0.10, px));
+  bed = bed * light * path * net;
   #endif
-  vec3 under = (pool ? vec3(0.45, 0.6, 0.62) : stones) * light * path * net + cloudy * light * (1.0 - path);
+  vec3 under = bed + cloudy * light * (1.0 - path);
 
   // Let the actual, already-lit geometry show through close to obstacles.
   // Keep the refracted pebble field between them, with more scatter in pools.

@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["numpy==2.3.5", "scikit-learn==1.7.2"]
 # ///
-"""uv run tools/valley/caustics.py > internal/valley/web/js/caustics.js"""
+"""Print the trained GLSL module to stdout and held-out errors to stderr."""
 import sys
 
 import numpy as np

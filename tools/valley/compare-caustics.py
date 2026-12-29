@@ -31,18 +31,22 @@ BATCH = """async () => {
   const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   if (!ext || gl.getParameter(ext.GPU_DISJOINT_EXT)) throw Error('GPU timer unavailable');
   const q = gl.createQuery();
-  gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
-  for (let i = 0; i < 20; i++) valley.render(1 / 30);
-  gl.endQuery(ext.TIME_ELAPSED_EXT);
-  gl.flush();
-  while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
-    if (gl.isContextLost()) throw Error('Lost WebGL context');
-    await new Promise(resolve => setTimeout(resolve, 5));
+  try {
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    for (let i = 0; i < 20; i++) valley.render(1 / 30);
+    gl.endQuery(ext.TIME_ELAPSED_EXT);
+    gl.flush();
+    const deadline = performance.now() + 10000;
+    while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+      if (gl.isContextLost() || gl.getParameter(ext.GPU_DISJOINT_EXT)) throw Error('Invalid GPU timing');
+      if (performance.now() > deadline) throw Error('GPU query timed out');
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    if (gl.getParameter(ext.GPU_DISJOINT_EXT)) throw Error('Invalid GPU timing');
+    return gl.getQueryParameter(q, gl.QUERY_RESULT) / 20e6;
+  } finally {
+    gl.deleteQuery(q);
   }
-  if (gl.getParameter(ext.GPU_DISJOINT_EXT)) throw Error('Invalid GPU timing');
-  const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
-  gl.deleteQuery(q);
-  return ns / 20e6;
 }"""
 
 
