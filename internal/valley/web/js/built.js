@@ -138,7 +138,12 @@ void main() {
       albedo *= mix(1.0, (0.68 + 0.64 * tone) * (1.0 - 0.62 * edge), visible);
       bump.y = visible * (0.14 * (tone - 0.5) + 0.24 * edge * sign(fract(board) - 0.5));
       vec2 grid = fract(vec2(uv.x + crossway, uv.x - crossway) / 0.055);
-      float wire = 1.0 - smoothstep(0.01, 0.065, min(abs(grid.x - 0.5), abs(grid.y - 0.5)));
+      // Filter each diagonal over its own pixel footprint before combining the strands.
+      vec2 span = abs(ux.xx + vec2(ux.y, -ux.y)) + abs(uy.xx + vec2(uy.y, -uy.y));
+      span = max(span, vec2(1e-6));
+      vec2 off = abs(grid - 0.5) * 0.055;
+      vec2 grip = clamp((0.002 + 0.5 * span - off) / span, vec2(0.0), min(vec2(1.0), 0.004 / span));
+      float wire = 1.0 - (1.0 - grip.x) * (1.0 - grip.y);
       albedo *= 1.0 - 0.42 * mix(0.14, wire, 1.0 - smoothstep(0.007, 0.021, px));
       sheen += visible * (0.30 * stain - 0.34 * edge);
     } else if (opening == 0) { float board = fract(uv.y / 0.14); albedo *= 1.0 - 0.6 * smoothstep(0.06, 0.0, min(board, 1.0 - board)) * seen(0.14, px); }
