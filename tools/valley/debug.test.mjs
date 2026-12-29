@@ -153,6 +153,21 @@ test('close wildlife views restore the normal lens on scene changes and exit', (
   assert.equal(p.viewer.camera.fov, 62);
 });
 
+test('a destination trip starts at the current preview camera with the normal lens', () => {
+  const p = preview();
+  p.viewer.camera.fov = 62;
+  const bird = WEATHER_SCENES.find(s => s.id === 'birds');
+  p.start(bird);
+  p.viewer.camera.position.set(-170, 391, -665); // Moved since opening the portrait.
+  const origin = p.stop({ keepPosition: true });
+  assert.equal(address(origin), '#-170,665,3,90,0,fly');
+  assert.equal(p.explorer.view, bird.view, 'no jump back before planning the route');
+  assert.equal(p.viewer.camera.fov, 62);
+  assert.equal(p.viewer.post.reset, true);
+  assert.equal(p.viewer.portrait, null);
+  assert.equal(p.scene, null);
+});
+
 test('leaving Glide before the next frame restores the pilot altitude and address', () => {
   const p = preview();
   p.explorer.mode = 'fly';

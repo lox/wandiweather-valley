@@ -186,7 +186,7 @@ export class WeatherPreview {
   }
 
   // The regular timeline supplies the time, season and weather again on exit.
-  stop() {
+  stop({ keepPosition = false } = {}) {
     const { place, cloud, mist, fov } = this.saved;
     this.viewer.portrait = null;
     if (this.saved.live) Object.assign(this.viewer.wildlife, this.saved.live);
@@ -195,8 +195,10 @@ export class WeatherPreview {
     this.viewer.air.cloud.uCloudDrift.value.copy(cloud);
     this.viewer.air.mistDrift.value.copy(mist);
     this.scene = null;
-    // A launch keeps its position. A shared link reopens it in Fly.
+    this.viewer.post.reset = true; // Drop the preview lens and weather history.
+    // A launch reopens in Fly. A trip starts where the visitor is looking.
     if (this.explorer.mode === 'glide') return cameraPlace(this.viewer, 'fly');
+    if (keepPosition) return cameraPlace(this.viewer, this.explorer.mode);
     this.explorer.jump(place.view, place.mode);
     return place;
   }

@@ -511,11 +511,11 @@ async function boot() {
     $('source').classList.remove('live');
     say($('source').lastChild, `Simulated · ${clock.format(viewer.time)}`);
   };
-  const resumeTimeline = () => {
+  const resumeTimeline = (options) => {
     // A landing debrief can remain active when visiting another spot on foot.
     setPractice(null);
     if (!preview.scene) return;
-    const place = preview.stop();
+    const place = preview.stop(options);
     testing(false, address(place));
     const state = show();
     viewer.setSeason(viewer.time);
@@ -573,7 +573,7 @@ async function boot() {
     canvas.focus();
   });
   const visit = (place) => {
-    resumeTimeline();
+    resumeTimeline({ keepPosition: true });
     explorer.leave();
     explorer.goTo(view(place));
     canvas.focus();
@@ -595,7 +595,7 @@ async function boot() {
 
   $('weather-effect').addEventListener('click', () => { preview.toggle(); effect(); });
   $('weather-reset').addEventListener('click', () => preview.resetView());
-  $('weather-exit').addEventListener('click', resumeTimeline);
+  $('weather-exit').addEventListener('click', () => resumeTimeline());
   const draw = debugPanel(viewer, debug);
   const requested = requestedScene(params);
   if (requested) {
