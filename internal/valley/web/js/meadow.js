@@ -4,7 +4,7 @@ import { THREE, HEADER, unbounded, uniform } from './gpu.js';
 import { BROADLEAF, creekBanks, LIMB_RINGS, RUNNER_MAX, SHRUB, TWIG_REACH } from './creekbank.js';
 import { HEIGHT_GLSL } from './dem.js';
 import { CAMERA_GLSL, LAMP_GLSL, LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
-import { BRACKEN_GLSL, PAINT_GLSL, ROOT_GLSL } from './ground.js';
+import { BRACKEN_GLSL, PAINT_GLSL, ROOT_GLSL, SWARD_GLSL } from './ground.js';
 import { BRAMBLE, FERN, LEAF_LAYERS, TUSSOCK } from './leaves.js';
 import { Litter } from './litter.js';
 import { sedge } from './sedge.js';
@@ -16,7 +16,7 @@ const SEDGE_BLEND = 1.5; // metres either side of a tuft's changeover distance
 
 // Cover classes: 1 grass, 2 garden, 3 orchard, 4 vineyard, 5 soil, 6 clearfell, 7 pine,
 // 8 dry forest, 9 damp forest, 10 riparian, 11 exotic, 12 shrub, 13 water, 14 built.
-const SPOT_GLSL = /* glsl */ `${ROOT_GLSL}
+const SPOT_GLSL = /* glsl */ `${ROOT_GLSL}${SWARD_GLSL}
 in float stripStart;
 uniform sampler2D uGroundMap, uAlbedo, uNormalCore;
 uniform int uCount; uniform float uCell, uReach;
@@ -78,7 +78,7 @@ void placeSpot(inout Spot s) {
 }
 // Pasture height in metres. Stock keep paddocks short in patches.
 float swardHeight(int kind, vec2 xz, float canopy) {
-  float patchy = valueNoise(xz * 0.16) * 0.6 + valueNoise(xz * 0.7) * 0.4;
+  float patchy = swardPatch(xz);
   float h = kind == 1 || kind == 0 ? 0.11 + 0.26 * patchy : kind == 2 ? 0.045 + 0.05 * patchy : kind == 3 || kind == 4 ? 0.10 + 0.12 * patchy
     : kind == 10 ? 0.20 + 0.40 * patchy : kind == 11 ? 0.12 + 0.30 * patchy : kind == 12 ? 0.16 + 0.24 * patchy : kind == 8 || kind == 9 ? 0.22 * smoothstep(0.45, 0.8, patchy) : kind == 5 || kind == 6 ? 0.28 * smoothstep(0.62, 0.85, patchy) : 0.0;
   if (h <= 0.0) return 0.0;

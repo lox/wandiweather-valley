@@ -229,6 +229,10 @@ The model grows the limbs and bark of each gum from a small set of tree shapes. 
 
 [`meadow.js`](../internal/valley/web/js/meadow.js) grows bracken, low shrubs and creekside runners among the grass. Moss and shelf fungi grow on some fallen logs. Underfoot, [`litter.js`](../internal/valley/web/js/litter.js) fits loose leaves, bark, twigs and small plants to the triangles of the ground. These details are generated from land cover and terrain. The viewer stops drawing the loose litter by 7 metres above ground, the logs by 20 and the roots by 30.
 
+Most of the windsock paddock maps to soil. On soil, the same pattern guides the height of the grass and the colour between tufts. Open `/valley?paraglide=landing` and watch the patches pass under the pilot as the broad field markings fade. Press **R** to repeat and **V** to check the view from the harness.
+
+Choose **Places → Chinese Swing Bridge** and walk towards the red gate. The gravel should continue up the ramp. Look down the deck: the wire grip should fade into the timber before the individual boards disappear. In rain, look for a break in the sheen at each joint.
+
 [`creekbank.js`](../internal/valley/web/js/creekbank.js) samples the land cover, canopy and slope behind each bank independently. Along flowing streams, these samples and the width and fall of the channel guide the mix of sedges, ferns and blackberry thickets. On sunny lowland banks the canes can spread uphill through scrub. Some broadleaf trees by the water grow weeping crowns. These species are visual estimates. The trees keep their mapped positions and heights.
 
 Up close, [`sedge.js`](../internal/valley/web/js/sedge.js) builds individual arching blades. Small pebbles collect on exposed gravel without affecting the current. Grass grows finer and shorter at the margins of both flowing streams and mapped dry gullies. Dry gullies stay dry.
