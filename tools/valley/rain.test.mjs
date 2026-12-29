@@ -1,8 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { frame } from '../../internal/valley/web/js/frame.js';
+import { THREE, vec2 } from '../../internal/valley/web/js/gpu.js';
 import { Habitat } from '../../internal/valley/web/js/habitat.js';
 import { Rain } from '../../internal/valley/web/js/rain.js';
+
+const gpu = { setRenderTarget() {}, render() {} };
+const output = { width: 640, height: 360 };
+const view = () => ({
+  camera: new THREE.PerspectiveCamera(60, 16 / 9), viewProj: new THREE.Matrix4(),
+  size: vec2(320, 180), jitter: vec2(0.25, -0.375),
+});
+
+test('rain stays on the resolved frame while the depth lookup follows jitter at render resolution', () => {
+  const rain = new Rain({ nearbyRoofs: () => [] });
+  const v = view();
+  const { uniforms } = rain.mesh.material;
+  for (const scale of [0.5, 1]) {
+    v.size.set(output.width * scale, output.height * scale);
+    v.jitter.negate();
+    v.viewProj = v.camera.projectionMatrix.clone();
+    rain.draw(gpu, output, null, v);
+    assert.notEqual(uniforms.uViewProj, frame.uViewProj);
+    assert.ok(uniforms.uViewProj.value.equals(v.viewProj));
+    assert.deepEqual(uniforms.uDepthOffset.value.toArray(), [v.jitter.x / v.size.x, v.jitter.y / v.size.y]);
+    assert.deepEqual(uniforms.uOutput.value.toArray(), [640, 360]);
+  }
+});
 
 test('drizzle submits fewer streaks than a downpour, with none when dry', () => {
   const rain = new Rain();
@@ -23,12 +47,15 @@ test('streaks stop at a sloping veranda while rain falls just outside and above 
     verandas: [124, 24, -4, 132, 24, -4, 132, 26, 0, 124, 26, 0],
     roofs: [124, 27, -4, 127, 27, -4, 124, 27, -1, 124, 27, -1],
     footprints: [138, -2, 6, 1, Math.PI / 2, 25],
+    ordinaryRoofs: [
+      136.5, 24.25, -8, 138, 25, -8, 138, 25, 4, 136.5, 24.25, 4,
+      138, 25, -8, 139.5, 24.25, -8, 139.5, 24.25, 4, 138, 25, 4,
+    ],
   }));
   rain.set(13);
-  const gpu = { setRenderTarget() {}, render() {} };
   const draw = (x, z) => {
     frame.uCamera.value.set(x, 22, z);
-    rain.draw(gpu, { width: 640, height: 360 }, null, 300);
+    rain.draw(gpu, output, null, view());
   };
   const { uRoofGrid, uRoof } = rain.mesh.material.uniforms;
   const height = (x, z) => {
@@ -45,7 +72,9 @@ test('streaks stop at a sloping veranda while rain falls just outside and above 
   assert.ok(height(126, -2) < 26, 'outside the triangular face');
   assert.ok(height(128, -3.9) >= 24);
   assert.equal(height(128, -4.1), 0, 'rain continues past the eave');
-  assert.equal(height(138, 2), 25, 'rotated main roof');
+  assert.ok(Math.abs(height(138, 2) - 25) < 0.04, 'ridge of the rotated main roof');
+  assert.ok(Math.abs(height(138.75, -2) - 24.625) < 0.04, 'rain reaches the pitch below ridge height');
+  assert.ok(height(136.75, -2) > 24, 'the eave shelters the ground outside the wall');
   assert.equal(height(140, -2), 0);
   const version = uRoof.value.version;
   draw(125, -2);

@@ -1,11 +1,20 @@
 // Falling rain: streaks in a box that travels with the eye, drawn over the
 // finished frame so temporal filtering does not smear them away.
-import { THREE, HEADER, unbounded, uniform, vec3 } from './gpu.js';
+import { THREE, HEADER, unbounded, uniform, vec2, vec3 } from './gpu.js';
 import { LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
 import { lerp, smoothstep } from './maths.js';
 
 const COUNT = 14000;
 const SPAN = 48, SCALE = 8, SIZE = SPAN * SCALE;
+
+const SHELTER_GLSL = /* glsl */ `
+uniform sampler2D uRoof; uniform vec3 uRoofGrid;
+bool sheltered(vec3 world) {
+  if (uRoofGrid.z == 0.0) return false;
+  vec2 uv = (world.xz - uRoofGrid.xy) * uRoofGrid.z + 0.5;
+  return world.y <= textureLod(uRoof, uv, 0.0).r;
+}
+`;
 
 // Look down on each convex face, filling between its two edges one row
 // at a time. Where shelters overlap, only the highest catches the rain.
@@ -45,6 +54,9 @@ export class Rain {
     this.fall = uniform(9); // metres a second
     this.depth = uniform(null);
     this.pixel = uniform(1);
+    this.projection = uniform(null);
+    this.depthOffset = uniform(vec2());
+    this.output = uniform(vec2());
     const g = unbounded(new THREE.InstancedBufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 1, 3, 2]);
@@ -52,15 +64,15 @@ export class Rain {
     this.mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
-        ...pick('uViewProj', 'uCamera', 'uTime', 'uWind', 'uSH', 'uSunDir', 'uSunLight', 'uFarZ', 'uCloudy'),
+        ...pick('uCamera', 'uTime', 'uWind', 'uSH', 'uSunDir', 'uSunLight', 'uFarZ', 'uCloudy'),
+        uViewProj: this.projection, uDepthOffset: this.depthOffset, uOutput: this.output,
         uRoof: this.roof, uRoofGrid: this.grid, uFall: this.fall, uDepth: this.depth, uPerRadian: this.pixel,
       },
-      vertexShader: `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}
+      vertexShader: `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${SHELTER_GLSL}
 in vec3 position;
 uniform mat4 uViewProj; uniform vec3 uCamera; uniform vec4 uWind;
 uniform float uTime, uFall, uPerRadian, uCloudy;
-uniform sampler2D uRoof; uniform vec3 uRoofGrid;
-out vec3 vColour; out float vAlpha; out float vAcross;
+out vec3 vColour, vDrop; out float vAlpha; out float vAcross;
 void main() {
   gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
   vec3 r = vec3(hash1(uint(gl_InstanceID) * 3u + 1u), hash1(uint(gl_InstanceID) * 3u + 2u), hash1(uint(gl_InstanceID) * 3u + 3u));
@@ -71,32 +83,29 @@ void main() {
   vec3 p = mod(r * box * 3.7 + v * uTime - uCamera, box) - 0.5 * box;
   float eye = length(p);
   if (eye <= 0.6 || eye >= 0.52 * box.x) return;
+  // Don't let a drop that already struck the roof leave the far eave.
+  if (sheltered(uCamera + p)) return;
   vec3 along = normalize(v);
   float stretch = (0.012 + 0.012 * r.z) * speed + 0.03;
-  // Stop the streak on the roof, even when the eave is behind the eye.
-  if (uRoofGrid.z > 0.0) {
-    vec2 uv = (uCamera.xz - uRoofGrid.xy + p.xz) * uRoofGrid.z + 0.5;
-    float above = uCamera.y + p.y - textureLod(uRoof, uv, 0.0).r;
-    if (above <= 0.0) return;
-    stretch = min(stretch, above / -along.y);
-  }
   vec3 side = normalize(cross(along, p));
   float wide = 0.0016, least = 0.55 * eye / uPerRadian;
   p += along * stretch * position.y + side * position.x * max(wide, least);
+  vDrop = uCamera + p;
   vAlpha = min(1.0, wide / least) * smoothstep(0.6, 4.0, eye) * smoothstep(0.52, 0.36, eye / box.x) * 0.20;
   vAcross = position.x;
   vColour = (skyLight(normalize(vec3(p.x, 1.5, p.z))) * 0.9 + uSunLight * 0.02 * (1.0 - uCloudy));
   gl_Position = uViewProj * vec4(p, 1.0);
 }`,
-      fragmentShader: `${HEADER}
-in vec3 vColour; in float vAlpha; in float vAcross;
+      fragmentShader: `${HEADER}${SHELTER_GLSL}
+in vec3 vColour, vDrop; in float vAlpha; in float vAcross;
 uniform sampler2D uDepth;
 uniform float uFarZ;
-uniform vec2 uOutput;
+uniform vec2 uOutput, uDepthOffset;
 out vec4 o;
 void main() {
-  vec2 uv = gl_FragCoord.xy / uOutput;
-  // Compare projected depths, including at the ends of a long streak.
+  // Test the whole slanted streak, including a crossing between endpoints.
+  if (sheltered(vDrop)) discard;
+  vec2 uv = gl_FragCoord.xy / uOutput + uDepthOffset;
   float depth = textureLod(uDepth, uv, 0.0).r;
   if (uFarZ == 0.0 ? depth > gl_FragCoord.z : depth < gl_FragCoord.z) discard;
   float a = vAlpha * (1.0 - vAcross * vAcross);
@@ -104,7 +113,6 @@ void main() {
 }`,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));
-    this.output = this.mesh.material.uniforms.uOutput = uniform(new THREE.Vector2(1, 1));
     this.mesh.frustumCulled = false;
     this.scene = new THREE.Scene();
     this.scene.add(this.mesh);
@@ -136,10 +144,14 @@ void main() {
     if (grid.z) roof.needsUpdate = true;
   }
 
-  draw(renderer, into, depth, perRadian) {
+  draw(renderer, into, depth, { camera, viewProj, jitter, size }) {
     this.shelter(this.mesh.material.uniforms.uCamera.value);
+    // Post has resolved the colour. Only the raw depth still carries
+    // the camera jitter, measured in render pixels before upscaling.
+    this.projection.value = viewProj;
+    this.depthOffset.value.copy(jitter).divide(size);
     this.depth.value = depth;
-    this.pixel.value = perRadian;
+    this.pixel.value = into.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
     this.output.value.set(into.width, into.height);
     renderer.autoClear = false;
     renderer.setRenderTarget(into);

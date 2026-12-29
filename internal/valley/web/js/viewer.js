@@ -139,6 +139,7 @@ export class Viewer {
     tell(0.75);
     this.footprints = structures.footprints;
     this.roofs = structures.roofs;
+    this.ordinaryRoofs = structures.ordinaryRoofs;
     this.verandas = structures.verandas;
     this.decks = structures.decks;
     this.lamps = structures.lamps;
@@ -458,7 +459,7 @@ export class Viewer {
       tracked: this.tracked?.visible ? this.tracked.matrixWorld : null,
       cloudDrift: this.air.cloud.uCloudDrift.value, time: this.time, dt, night: this.sky.night, dusk: this.sky.dusk,
       low: smoothstep(8, -1, this.sky.sun.altitude), murk: frame.uCloudy.value * smoothstep(25, 3, this.sky.sun.altitude),
-      overlay: this.rain.rate > 0.02 && ((into) => this.rain.draw(renderer, into, this.buffer.depthTexture, this.post.height / (2 * Math.tan((camera.fov * Math.PI) / 360)))),
+      overlay: this.rain.rate > 0.02 && ((into) => this.rain.draw(renderer, into, this.buffer.depthTexture, this)),
     });
   }
 }

@@ -132,7 +132,8 @@ export class Habitat {
     }
     this.streams = new Map();
     this.roofs = new Map();
-    const { current: { water }, roofs, verandas, footprints } = viewer;
+    this.soundRoofs = new Map();
+    const { current: { water }, roofs, verandas, ordinaryRoofs = [], footprints } = viewer;
     const { data } = water;
     for (let i = 0; i < water.index.length; i += 6) {
       const a = water.index[i] * 7, b = water.index[i + 2] * 7;
@@ -145,20 +146,21 @@ export class Habitat {
         { ax, ay, az, dx, dy, dz, length, half: data[a + 5], speed: data[a + 6], end: data[b + 6],
           bend: water.bar?.[a / 7] ?? 0, endBend: water.bar?.[b / 7] ?? 0 });
     }
-    // Landmarks and lean-to verandas supply pitched faces. Main roofs of
-    // ordinary buildings use the rotated footprint at ridge height.
-    for (const faces of [roofs, verandas]) {
+    // Rain stops on each pitched face. Keep the original single acoustic
+    // source per ordinary wing so a hip never sounds louder than a gable.
+    for (const faces of [roofs, verandas, ordinaryRoofs]) {
       for (let i = 0; i < faces.length; i += 12) {
-        const f = faces.slice(i, i + 12);
+        const f = faces.subarray?.(i, i + 12) ?? faces.slice(i, i + 12);
         const radius = Math.max(...[3, 6, 9].map(j => Math.hypot(f[j] - f[0], f[j + 2] - f[2])));
         index(this.roofs, f[0], f[2], radius + ROOF, f);
+        if (faces !== ordinaryRoofs) index(this.soundRoofs, f[0], f[2], radius + ROOF, f);
       }
     }
     for (let i = 0; i < footprints.length; i += 6) {
       const [x, z, a, b, angle, top] = footprints.slice(i, i + 6);
       const c = Math.cos(angle), s = Math.sin(angle);
       const corner = (u, v) => [x + u * c - v * s, top, z - u * s - v * c];
-      index(this.roofs, x, z, Math.hypot(a, b) + ROOF, [
+      index(this.soundRoofs, x, z, Math.hypot(a, b) + ROOF, [
         ...corner(-a, -b), ...corner(-a, b), ...corner(a, b), ...corner(a, -b),
       ]);
     }
@@ -197,7 +199,7 @@ export class Habitat {
     for (const r of this.reaches(x, z)) waterAt(r, x, y, z, pool, riffle);
     forestAt(this.viewer, x, y, z, canopy);
     let sheltered = false;
-    for (const face of this.nearbyRoofs(x, z)) if (roofAt(face, x, y, z, roof)) sheltered = true;
+    for (const face of this.soundRoofs.get(key(cell(x), cell(z))) ?? []) if (roofAt(face, x, y, z, roof)) sheltered = true;
     for (const s of [pool, riffle, canopy, roof]) {
       s.x = s.gain ? s.x / s.gain : x;
       s.y = s.gain ? s.y / s.gain : y;

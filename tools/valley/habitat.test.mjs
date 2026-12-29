@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Habitat } from '../../internal/valley/web/js/habitat.js';
+import { MATERIAL } from '../../internal/valley/web/js/solid.js';
 import { buildStructures } from '../../internal/valley/web/js/structures.js';
 
 function site() {
@@ -79,9 +80,10 @@ test('rustling follows the loaded canopy, fading in open ground and above the cr
   assert.equal(habitat.sample(x, 160, z).canopy.gain, 0);
 });
 
-test('rain follows rotated building footprints and the actual pitch of open shelter roofs', () => {
+test('rain sounds follow rotated building footprints and the actual pitch of open shelter roofs', () => {
   const viewer = site();
   viewer.footprints.push(0, 0, 8, 2, Math.PI / 2, 25);
+  assert.deepEqual(new Habitat(viewer).nearbyRoofs(0, 0), [], 'a wall footprint cannot block visible rain');
   viewer.roofs.push(100, 24, -4, 108, 28, -4, 108, 28, 4, 100, 24, 4);
   viewer.roofs.push(-130, 24, 0, -120, 24, 0, -130, 24, 10, -130, 24, 10);
   const habitat = new Habitat(viewer);
@@ -96,6 +98,30 @@ test('rain follows rotated building footprints and the actual pitch of open shel
   assert.equal(habitat.sample(104, 90, 0).roof.gain, 0);
   assert.equal(habitat.sample(-127, 22, 3).sheltered, true);
   assert.equal(habitat.sample(-127, 22, 8).sheltered, false);
+});
+
+test('visible rain meets the rendered eaves, ridges and hip ends of rotated houses', () => {
+  // These sites give a gable and a hip. Two storeys keep the veranda out of the way.
+  for (const [x, sides] of [[0, 2], [1, 4]]) {
+    const viewer = site();
+    const structures = buildStructures({
+      buildings: [{ r: [[10 * x, 0, 120, 80, Math.PI / 6]], d: 0, h: 64, l: 80, f: 0, n: -1, c: 'house' }],
+      creeks: [], roads: [], bridges: [], ponds: [], fences: [], orchards: [], power: [],
+      landmarks: { made: new Set(), solids: [], footprints: [], roofs: [], decks: [], stones: [], lamps: [] },
+    }, viewer.dem);
+    const { position, tint } = structures.solids[0];
+    const rendered = new Set();
+    for (let i = 0; i < position.length / 3; i++) {
+      if (tint[4 * i + 3] === MATERIAL.iron) rendered.add(position.slice(3 * i, 3 * i + 3).join());
+    }
+    const faces = new Habitat({ ...viewer, ...structures }).nearbyRoofs(x, 0);
+    assert.equal(faces.length, sides);
+    const shelter = new Set();
+    for (const face of faces) {
+      for (let i = 0; i < 12; i += 3) shelter.add(face.slice(i, i + 3).join());
+    }
+    assert.deepEqual(shelter, rendered);
+  }
 });
 
 test('an ordinary house shelters its veranda right up to the rendered eave', () => {

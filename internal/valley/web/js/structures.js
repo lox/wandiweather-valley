@@ -34,7 +34,7 @@ function roofColour(brightness, r) {
 }
 
 // One rectangular wing: walls from the ground up, a gable or hipped roof with eaves.
-function wing(m, { cx, cz, angle, a, b, floor, low, eaves, pitch, hip, over, wall, roof, walls }) {
+function wing(m, { cx, cz, angle, a, b, floor, low, eaves, pitch, hip, over, wall, roof, walls }, ordinaryRoofs) {
   const d = [Math.cos(angle), 0, -Math.sin(angle)];
   const e = [-Math.sin(angle), 0, -Math.cos(angle)];
   const P = (s, t, y) => [cx + d[0] * s + e[0] * t, y, cz + d[2] * s + e[2] * t];
@@ -61,17 +61,23 @@ function wing(m, { cx, cz, angle, a, b, floor, low, eaves, pitch, hip, over, wal
   const lift = 0.03;
   const ridge = hip ? Math.max(0, a - b) : a + over * 0.7;
   const edge = hip ? a + over : ridge;
+  // Rain hits the same sheet as the renderer. Repeat the last corner
+  // of a triangular hip to match the landmark roof format.
+  const panel = (points, normal, uv) => {
+    m.face(points, normal, uv, roof);
+    ordinaryRoofs.push(...points[0], ...points[1], ...points[2], ...(points[3] ?? points[2]));
+  };
   for (const s of [1, -1]) {
     const n = [e[0] * s * sin, cos, e[2] * s * sin];
-    m.face([P(-edge, s * (b + over), eaves - drop + lift), P(edge, s * (b + over), eaves - drop + lift), P(ridge, 0, top), P(-ridge, 0, top)], n, [[-edge, slope], [edge, slope], [ridge, 0], [-ridge, 0]], roof);
-    // Gutter along the eave.
     const y = eaves - drop + lift;
     const o = s * (b + over);
+    panel([P(-edge, o, y), P(edge, o, y), P(ridge, 0, top), P(-ridge, 0, top)], n, [[-edge, slope], [edge, slope], [ridge, 0], [-ridge, 0]]);
+    // Gutter along the eave.
     m.face([P(-edge, o, y - 0.16), P(edge, o, y - 0.16), P(edge, o, y), P(-edge, o, y)], [e[0] * s, 0, e[2] * s], [[0, 0], [2 * edge, 0], [2 * edge, 0.16], [0, 0.16]], TRIM, 0.9);
     if (hip) {
       const q = [d[0] * s * sin, cos, d[2] * s * sin];
       const w = b + over;
-      m.face([P(s * edge, -w, y), P(s * edge, w, y), P(s * ridge, 0, top)], q, [[-w, slope], [w, slope], [0, 0]], roof);
+      panel([P(s * edge, -w, y), P(s * edge, w, y), P(s * ridge, 0, top)], q, [[-w, slope], [w, slope], [0, 0]]);
       m.face([P(s * edge, -w, y - 0.16), P(s * edge, w, y - 0.16), P(s * edge, w, y), P(s * edge, -w, y)], [d[0] * s, 0, d[2] * s], [[0, 0], [2 * w, 0], [2 * w, 0.16], [0, 0.16]], TRIM, 0.9);
     } else {
       for (const t of [1, -1]) { // barge boards up each gable
@@ -120,7 +126,7 @@ function tank(m, x, z, y, r, h) {
   for (let i = 0; i < n; i++) m.face([lid[i], lid[(i + 1) % n], [x, y + h + 0.25, z]], [0, 1, 0], [[0, 0], [0, 0.4], [r, 0.2]], s);
 }
 
-function building(m, b, dem, name, footprints, verandas) {
+function building(m, b, dem, name, footprints, verandas, ordinaryRoofs) {
   const rects = b.r.map((r) => {
     let [x, y, w, h, angle] = [r[0] / 10, r[1] / 10, r[2] / 10, r[3] / 10, r[4]];
     if (h > w) [w, h, angle] = [h, w, angle + Math.PI / 2];
@@ -165,7 +171,7 @@ function building(m, b, dem, name, footprints, verandas) {
     if (shed) walls[area > 34 ? (r.b * 2 > 3.4 ? 2 : front) : front] = area > 20 && i === 0 ? OPENING.roller : 0;
     else if (i === 0) walls[front] = trade && !church && area < 1500 && !pub ? OPENING.shop : OPENING.door;
     const drop = i ? Math.min(0.35, 0.12 * i) : 0; // lesser wings tuck in under the main roof
-    const p = wing(m, { ...r, floor, low, eaves: eaves - drop, pitch: r.b > 7.5 ? Math.min(pitch, 0.3) : pitch, hip: hipped && r.a / r.b < 2.6 + i, over, wall, roof, walls });
+    const p = wing(m, { ...r, floor, low, eaves: eaves - drop, pitch: r.b > 7.5 ? Math.min(pitch, 0.3) : pitch, hip: hipped && r.a / r.b < 2.6 + i, over, wall, roof, walls }, ordinaryRoofs);
     footprints.push(r.cx, r.cz, r.a, r.b, r.angle, p.top);
     if (i) return;
     const side = front === 0 ? 1 : -1;
@@ -275,10 +281,10 @@ export function buildStructures(features, dem) {
   };
 
   const { made, solids, footprints, roofs, decks, stones, lamps, ground: bank } = features.landmarks;
-  // Keep rain shelter beyond the walls separate from the landmark label occluders.
-  const verandas = [];
+  // Only landmark roof faces need individual label occlusion checks.
+  const verandas = [], ordinaryRoofs = [];
   for (const s of stones) tile(s[0], s[2]).stones.push(...s);
-  for (const b of features.buildings) if (!made.has(b)) building(block(b.r[0][0] / 10, -b.r[0][1] / 10), b, dem, b.n >= 0 ? features.names[b.n] : '', footprints, verandas);
+  for (const b of features.buildings) if (!made.has(b)) building(block(b.r[0][0] / 10, -b.r[0][1] / 10), b, dem, b.n >= 0 ? features.names[b.n] : '', footprints, verandas, ordinaryRoofs);
 
   // Property boundaries. Out of town they are post and wire; in it, a mix.
   const post = (p, kind, h) => tile(p[0], p[2]).posts.push(p[0], p[1], p[2], kind + Math.min(0.99, h / 10));
@@ -468,6 +474,7 @@ export function buildStructures(features, dem) {
     water: buildWater(features),
     footprints: new Float32Array(footprints),
     roofs: new Float32Array(roofs),
+    ordinaryRoofs: new Float32Array(ordinaryRoofs),
     verandas: new Float32Array(verandas),
     decks: new Float32Array([...decks, ...spans.decks]),
     lamps,
