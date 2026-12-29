@@ -92,7 +92,7 @@ export const WEATHER_SCENES = [
   { id: 'wind', name: 'Summer gusts', place: 'Among the gums', at: '14:00', view: [-1820, -2210, 1.6, 90, -10], cloud: 18, temp: 29, dewpoint: 11, wind: 19, gust: 41, off: { wind: [0, 0], speed: 0, gust: 0 } },
   { id: 'storm', name: 'Thunderstorm', place: 'Wandi Pub verandah', at: '16:00', view: [249, -187, 1.7, 175, -6], cloud: 100, dewpoint: 11.5, rain: 13, storm: true, off: { rain: 0, storm: false } },
   { id: 'night', name: 'Evening shower', place: 'Morses Creek', at: '21:55', view: [-136, -611, 1.7, 276, -17], cloud: 48, temp: 21, dewpoint: 17, rain: 0.55, off: { rain: 0 } },
-].map(({ at, ...scene }) => ({ ...scene, time: `2026-12-27T${at}:00+11:00` }));
+].map(({ at, ...scene }) => ({ ...scene, animal: scene.off.wildlife === false, time: `2026-12-27T${at}:00+11:00` }));
 
 export class WeatherPreview {
   constructor(viewer, explorer) {
@@ -122,7 +122,7 @@ export class WeatherPreview {
     });
     // Even a weather-only viewpoint can unload the visitor's roost. Give
     // it fresh, unstaged animals. Wildlife portraits reset in resetView().
-    if (this.saved.live && scene.off.wildlife !== false) viewer.wildlife.reset();
+    if (this.saved.live && !scene.animal) viewer.wildlife.reset();
     this.scene = scene;
     this.resize();
     this.enabled = true;
@@ -149,7 +149,7 @@ export class WeatherPreview {
   resetView() {
     const { cloud, mistDrift } = this.viewer.air;
     this.viewer.portrait = this.scene.bird ?? null;
-    if (this.scene.off.wildlife === false) {
+    if (this.scene.animal) {
       // Show the pouch on the first frame, including with reduced motion.
       const { wildlife } = this.viewer;
       const family = this.scene.id === 'joey';
@@ -190,7 +190,8 @@ export class WeatherPreview {
     this.viewer.camera.fov = fov;
     this.viewer.air.cloud.uCloudDrift.value.copy(cloud);
     this.viewer.air.mistDrift.value.copy(mist);
-    this.explorer.jump(view, mode);
+    // A newly launched pilot owns the camera and keeps the launch position.
+    if (this.explorer.mode !== 'glide') this.explorer.jump(view, mode);
     this.scene = null;
   }
 }

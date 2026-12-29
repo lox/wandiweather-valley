@@ -11,8 +11,8 @@ import { Timeline } from './timeline.js';
 import { Labels } from './labels.js';
 import { Quality } from './quality.js';
 import { FrameStats, WEATHER_SCENES, WeatherPreview } from './debug.js';
-import { LOW_START, PLACES, SEASONS, START, SUMMITS, TOUR, view } from './places.js';
-import { address, cameraPlace, parseAddress, placeActions } from './saved-place.js';
+import { HABITATS, LANDMARKS, LOW_START, SEASONS, START, SUMMITS, TOUR, VIEWS, view } from './places.js';
+import { address, cameraPlace, parseAddress, placeActions, sceneURL } from './saved-place.js';
 import { ValleySound } from './sound.js';
 import { soundPanel } from './sound-panel.js';
 
@@ -39,16 +39,8 @@ function opens(button, dialog) {
   dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
 }
 
-function setupHelp(explorer, touch) {
-  const help = $('help');
-  for (const list of help.querySelectorAll(touch ? '[data-mouse]' : '[data-touch]')) list.hidden = true;
-  const answers = help.querySelectorAll('details');
-  for (const answer of answers) {
-    answer.addEventListener('toggle', () => {
-      if (answer.open) answer.scrollIntoView({ block: 'nearest' });
-    });
-  }
-  const tabs = [...help.querySelectorAll('[role="tab"]')];
+function setupTabs(dialog) {
+  const tabs = [...dialog.querySelectorAll('[role="tab"]')];
   const select = (tab) => {
     for (const t of tabs) {
       const active = t === tab;
@@ -69,6 +61,19 @@ function setupHelp(explorer, touch) {
       select(tabs[(next + tabs.length) % tabs.length]);
     });
   }
+  return select;
+}
+
+function setupHelp(explorer, touch) {
+  const help = $('help');
+  for (const list of help.querySelectorAll(touch ? '[data-mouse]' : '[data-touch]')) list.hidden = true;
+  const answers = help.querySelectorAll('details');
+  for (const answer of answers) {
+    answer.addEventListener('toggle', () => {
+      if (answer.open) answer.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  const select = setupTabs(help);
   opens($('open-help'), help);
   $('open-help').addEventListener('click', () => {
     for (const answer of answers) answer.open = false;
@@ -76,10 +81,26 @@ function setupHelp(explorer, touch) {
   });
 }
 
-function choices(list, items, choose) {
+function choices(list, items, choose, thumbnails) {
   list.append(...items.map((item) => {
     const button = document.createElement('button');
-    button.append(item.name, Object.assign(document.createElement('small'), { textContent: item.about ?? '' }));
+    button.value = item.id;
+    const image = new Image();
+    image.alt = '';
+    image.loading = 'lazy';
+    image.src = thumbnails[item.id + '.webp'];
+    button.append(image);
+    const label = document.createElement('span');
+    const detail = document.createElement('small');
+    detail.textContent = item.about ?? item.place ?? '';
+    if (item.time) {
+      const time = document.createElement('time');
+      time.dateTime = item.time;
+      time.textContent = clock.format(Date.parse(item.time));
+      detail.append(time);
+    }
+    label.append(item.name, detail);
+    button.append(label);
     button.addEventListener('click', () => {
       list.closest('dialog').close();
       choose(item);
@@ -90,15 +111,15 @@ function choices(list, items, choose) {
   }));
 }
 
-function secretPlace(current, visit) {
+function secretPlace(preview, current, visit) {
   const save = $('save-place'), remove = $('remove-place'), go = $('visit-place');
   const status = $('secret-status');
-  const act = placeActions({ dialog: $('places'), save, remove, go, status }, current, visit);
+  const act = placeActions({ dialog: $('places'), save, remove, go, status, preview }, current, visit);
   $('open-places').addEventListener('click', () => act());
   for (const button of [save, remove, go]) button.addEventListener('click', () => act(button));
 }
 
-function debugPanel(viewer, enabled, onHide) {
+function debugPanel(viewer, enabled) {
   const fps = $('fps');
   fps.hidden = !enabled;
   let stats;
@@ -113,7 +134,6 @@ function debugPanel(viewer, enabled, onHide) {
   addEventListener('keydown', (e) => {
     if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog[open]')) return;
     fps.hidden = !fps.hidden;
-    if (fps.hidden) onHide();
     reset();
   });
   return (now, dt) => {
@@ -223,7 +243,6 @@ async function boot() {
     $('practice-time').classList.remove('flare');
     $('play').hidden = $('clock').hidden = $('strip').parentElement.hidden = on;
     $('live').hidden = on || timeline.at == null;
-    $('open-seasons').disabled = on || Boolean(preview.scene);
     viewer.setSeason(practice?.time ?? timeline.date(timeline.time));
     viewer.post.reset = true;
     practiceControls();
@@ -320,7 +339,7 @@ async function boot() {
     else if ([temp, label, speed].every((v) => v == null)) source = live ? 'No live weather just now, so this is a fair day' : 'No weather on record for this time';
     else if (live) source = `Forecast. The station ${weather.last > 0 ? `went quiet at ${clock.format(weather.last)}` : 'has been quiet all day'}`;
     if (practice) source = practice.name + ' · 2 pm · Simulated weather';
-    else if (timeline.shift) source += `, under the Sun of ${season.about.split(',')[0]}`;
+    else if (timeline.shift) source += `, under the Sun of ${season.about}`;
     say($('source').lastChild, source);
     $('source').classList.toggle('live', Boolean(now) && !timeline.shift);
   };
@@ -417,6 +436,7 @@ async function boot() {
   addEventListener('blur', () => vario.silence());
   $('tour').addEventListener('click', () => {
     if (explorer.stops) return explorer.leave();
+    resumeTimeline();
     if (explorer.pilot) explorer.takeOff();
     const state = show();
     explorer.tour(TOUR.filter((p) => !clouded(p, state)).map(view));
@@ -432,7 +452,7 @@ async function boot() {
     stick.firstChild.style.transform = `translate(${32 * (detail.dx ?? 0)}px, ${32 * (detail.dy ?? 0)}px)`;
   });
 
-  // Places, seasons, names, help and detail.
+  // Saved camera, seasons, names, help and detail.
   let arrival = linked;
   // Reopen a saved airborne view hovering, with no controls held.
   const current = () => cameraPlace(viewer, explorer.pilot ? 'fly' : explorer.mode, arrival);
@@ -441,26 +461,7 @@ async function boot() {
     const hash = address(place);
     if (hash !== location.hash) history.replaceState(null, '', hash);
   };
-  secretPlace(current, (place) => {
-    if (!preview.scene) arrival = place;
-    explorer.jump(place.view, place.mode);
-    remember(place);
-    canvas.focus();
-  });
-  opens($('open-places'), $('places'));
-  choices($('place-list'), PLACES, (p) => {
-    explorer.leave();
-    explorer.goTo(view(p));
-    canvas.focus();
-  });
-  let season = SEASONS[0];
-  opens($('open-seasons'), $('seasons'));
-  choices($('season-list'), SEASONS, (s) => {
-    season = s;
-    press($('open-seasons'), Boolean(s.day));
-    timeline.setSeason(s.day);
-    viewer.setSeason(timeline.date(timeline.time));
-  });
+  let season = null;
   $('names').addEventListener('click', () => {
     labels.shown = !labels.shown;
     press($('names'), labels.shown);
@@ -494,25 +495,23 @@ async function boot() {
   quality.start();
   detail();
 
-  // Test scenes temporarily replace the time strip. The real weather keeps
+  // Previews temporarily replace the time strip. The real weather keeps
   // refreshing, but neither it nor the clock can change the comparison.
   const effect = () => {
     press($('weather-effect'), preview.enabled);
     say($('weather-effect'), `${preview.scene.name} · ${preview.enabled ? 'On' : 'Off'}`);
   };
+  let returnHash;
   const testing = (active) => {
     $('timeline').hidden = active;
     $('weather-controls').hidden = !active;
-    $('open-seasons').disabled = active;
-    const url = new URL(location.href);
-    if (active) url.searchParams.set('debug', preview.scene.id);
-    else if (params.has('debug')) url.searchParams.set('debug', '');
-    else url.searchParams.delete('debug');
-    history.replaceState(null, '', url);
+    history.replaceState(null, '', sceneURL(location.href, preview.scene?.id, returnHash));
     canvas.focus();
   };
   const startPreview = (scene) => {
+    setPractice(null);
     if (explorer.pilot) explorer.takeOff();
+    if (!preview.scene) returnHash = location.hash;
     preview.start(scene);
     testing(true);
     effect();
@@ -522,7 +521,9 @@ async function boot() {
     $('source').classList.remove('live');
     say($('source').lastChild, `Simulated · ${clock.format(viewer.time)}`);
   };
-  const exitPreview = () => {
+  const resumeTimeline = () => {
+    // A landing debrief can remain active when visiting another spot on foot.
+    setPractice(null);
     if (!preview.scene) return;
     preview.stop();
     testing(false);
@@ -530,15 +531,70 @@ async function boot() {
     viewer.setSeason(viewer.time);
     report(state);
   };
-  opens($('open-weather'), $('weather-tests'));
-  choices($('weather-list'), WEATHER_SCENES.map((scene) => ({ ...scene, about: `${scene.place} · ${clock.format(Date.parse(scene.time))}` })), startPreview);
+
+  // Both the Glide button and a running launch can leave a preview.
+  explorer.addEventListener('mode', () => {
+    if (explorer.mode === 'glide' && preview.scene) {
+      returnHash = '';
+      resumeTimeline();
+    }
+  });
+
+  const scenes = $('places');
+  const select = setupTabs(scenes);
+  opens($('open-places'), scenes);
+  const today = $('season-today');
+  $('open-places').addEventListener('click', () => {
+    // A preview or practice flight supplies its own date until it ends.
+    $('season-options').disabled = Boolean(preview.scene || practice);
+    say($('season-hint'), preview.scene ? 'Exit the preview to change seasons.'
+      : landing ? 'Leave landing practice to change seasons.'
+      : practice ? 'Choose Valley weather to change seasons.'
+      : 'Change the foliage and sunlight while keeping your view and weather.');
+    press(today, !season);
+    for (const button of $('season-list').querySelectorAll('button')) press(button, button.value === season?.id);
+    scenes.querySelector('[aria-selected="true"]').focus();
+  });
+  const chooseSeason = (s) => {
+    season = s;
+    timeline.setSeason(s?.day);
+    viewer.setSeason(timeline.date(timeline.time));
+    canvas.focus();
+  };
+  today.addEventListener('click', () => {
+    scenes.close();
+    chooseSeason(null);
+  });
+  choices($('season-list'), SEASONS, chooseSeason, manifest.scenes);
+  secretPlace(preview, current, (place) => {
+    resumeTimeline();
+    arrival = place;
+    explorer.jump(place.view, place.mode);
+    remember(place);
+    canvas.focus();
+  });
+  const visit = (place) => {
+    resumeTimeline();
+    explorer.leave();
+    explorer.goTo(view(place));
+    canvas.focus();
+  };
+  choices($('place-list'), LANDMARKS, visit, manifest.scenes);
+  choices($('view-list'), VIEWS, visit, manifest.scenes);
+  choices($('habitat-list'), HABITATS, visit, manifest.scenes);
+  choices($('animal-list'), WEATHER_SCENES.filter(s => s.animal), startPreview, manifest.scenes);
+  choices($('weather-list'), WEATHER_SCENES.filter(s => !s.animal), startPreview, manifest.scenes);
+
   $('weather-effect').addEventListener('click', () => { preview.toggle(); effect(); });
   $('weather-reset').addEventListener('click', () => preview.resetView());
-  $('weather-exit').addEventListener('click', exitPreview);
-  const draw = debugPanel(viewer, params.has('debug'), exitPreview);
-  const requested = WEATHER_SCENES.find((scene) => scene.id === params.get('debug'));
-  if (requested) startPreview(requested);
-  else if (params.has('paraglide')) {
+  $('weather-exit').addEventListener('click', resumeTimeline);
+  const draw = debugPanel(viewer, params.has('debug'));
+  const sceneID = params.get('scene') || params.get('debug');
+  const requested = WEATHER_SCENES.find(scene => scene.id === sceneID);
+  if (requested) {
+    select($(requested.animal ? 'animals-tab' : 'weather-tab'));
+    startPreview(requested);
+  } else if (params.has('paraglide')) {
     // One-shot compatibility with links to the original simulator.
     const url = new URL(location.href);
     url.searchParams.delete('paraglide');

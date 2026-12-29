@@ -21,6 +21,20 @@ export function address({ view, mode }) {
   return '#' + fields.join(',');
 }
 
+// A copied preview link should identify only the scene. Keep the previous
+// camera (possibly a secret place) in memory until the visitor exits.
+export function sceneURL(href, id, returnHash) {
+  const url = new URL(href);
+  const params = url.searchParams;
+  if (params.has('debug')) {
+    params.set('debug', id ?? '');
+    params.delete('scene');
+  } else if (id) params.set('scene', id);
+  else params.delete('scene');
+  url.hash = id ? '' : returnHash;
+  return url;
+}
+
 export function parseAddress(hash) {
   const fields = hash.slice(1).split(',');
   const [x, north, height, bearing, tilt] = fields.slice(0, 5).map(Number);
@@ -109,14 +123,15 @@ function transaction(db, edit) {
 export const readPlace = db => transaction(db);
 export const storePlace = (db, place, shown = null) => transaction(db, { place, shown });
 
-// Opening Places (no button) always starts a fresh session. A delayed read
+// Opening Scenes (no button) always starts a fresh session. A delayed read
 // from an earlier opening must never move the camera or change this dialog.
-export function placeActions({ dialog, save, remove, go, status }, current, visit, connect = openPlaces) {
+export function placeActions({ dialog, save, remove, go, status, preview }, current, visit, connect = openPlaces) {
   let saved, session = 0;
   const show = (place, changed = false) => {
     saved = place;
     go.hidden = remove.hidden = !saved;
-    save.textContent = saved ? 'Replace' : 'Save this view';
+    if (preview?.scene) save.textContent = saved ? 'Replace position' : 'Save position';
+    else save.textContent = saved ? 'Replace' : 'Save this view';
     status.textContent = changed ? 'Place changed in another tab' : saved ? 'Saved in this browser' : 'Only in this browser';
   };
   return async (button) => {
@@ -140,7 +155,7 @@ export function placeActions({ dialog, save, remove, go, status }, current, visi
         visit(place);
         return;
       }
-      if (saved && !confirm(button === save ? 'Replace your secret place with this view?' : 'Remove your secret place from this browser?')) return;
+      if (saved && !confirm(button === save ? 'Replace your secret place with this position?' : 'Remove your secret place from this browser?')) return;
       const written = await storePlace(db, next, saved);
       const latest = written ? next : await readPlace(db);
       if (active()) show(latest, !written);

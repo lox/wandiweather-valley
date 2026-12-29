@@ -117,10 +117,10 @@ test('damaged bookmarks cannot move the camera to an invalid view', () => {
   }
 });
 
-function placeDialog() {
+function placeDialog(preview) {
   const db = database();
   const button = () => ({ focus() {} });
-  const ui = { dialog: { open: true, close() { this.open = false; } }, save: button(), remove: button(), go: button(), status: {} };
+  const ui = { preview, dialog: { open: true, close() { this.open = false; } }, save: button(), remove: button(), go: button(), status: {} };
   const camera = { x: 10, mode: 'walk' };
   const current = () => ({ view: [camera.x, 0, 1.7, 0, 0], mode: camera.mode });
   const visits = [];
@@ -138,7 +138,19 @@ test('Save captures the view and mode before the tour advances during the read',
   assert.deepEqual(await readPlace(db), { view: [10, 0, 1.7, 0, 0], mode: 'walk' });
 });
 
-test('reopening Places refreshes the slot and cancels a delayed Visit', async () => {
+test('the bookmark names the position when saving or replacing it in a preview', async () => {
+  const preview = { scene: { id: 'rosella' } };
+  const { act, save } = placeDialog(preview);
+  await act();
+  assert.equal(save.textContent, 'Save position');
+  await act(save);
+  assert.equal(save.textContent, 'Replace position');
+  preview.scene = null;
+  await act();
+  assert.equal(save.textContent, 'Replace');
+});
+
+test('reopening Scenes refreshes the slot and cancels a delayed Visit', async () => {
   const { act, save, go, dialog, visits, db } = placeDialog();
   await act();
   await act(save);

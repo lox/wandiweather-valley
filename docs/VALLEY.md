@@ -38,7 +38,7 @@ The places people visit are built by hand to match photos of them. [`landmarks.j
 - [`signs.py`](../tools/valley/signs.py) draws the lettering in open fonts. Where a photo shows a sign but not what it says, the words are grey lines.
 - The photos are not in the repository, because other people hold the rights to them.
 
-To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The Places menu and its standing spots are in [`places.js`](../internal/valley/web/js/places.js).
+To add a landmark, write a function that builds it with the parts in [`joinery.js`](../internal/valley/web/js/joinery.js) and list it in `landmarks.js`. The destinations in **Scenes** are in [`places.js`](../internal/valley/web/js/places.js). Each destination and preview has a WebP thumbnail captured from the viewer at `internal/valley/web/scenes/<id>.webp`. The browser loads the images when you open their tab.
 
 ## Weather
 
@@ -58,11 +58,11 @@ Fog pools over the valley floor. Where the creek bed holds water, a thinner laye
 
 ## Wildlife
 
-Open **Places** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
+Open **Scenes → Animals** and choose **Kangaroo paddock** at dawn or dusk, or **Kookaburra gum** during the day. Both keep the time and weather on the strip. Look for magpies stepping between patches of short grass, pairs of crimson rosellas in the gums and currawongs on bare limbs. In strong wind or heavy rain the birds sit out the weather.
 
 The animals and their locations are simulated. Kangaroos graze in 16 handpicked clearings and in additional [paddocks](../internal/valley/web/js/paddocks.js) identified from the map. Each new mob needs gently sloping grass near shelter and enough space to bound away clear of fences, roads, buildings and water. The same map gives the same territories on every visit.
 
-Press **F** and choose **Test weather** to try these views. **Reset view** brings the animals back. **Exit** restores your camera and time of day.
+Choose **Scenes → Animals → Simulated encounters** to see the animals at a preset time. **Reset view** brings the animals back. **Exit** restores your camera and time of day.
 
 | Scene | What to watch for |
 |---|---|
@@ -88,7 +88,7 @@ Your first visit starts silent. Tap **Sound on** when the valley opens or use th
 
 The 28 [sound files](VALLEY-SOUNDS.md) total about 3.0 MB. They load on demand and each has its own cache address. Hiding the tab suspends playback. Switching sound off cancels outstanding downloads and closes the audio context.
 
-Try these scenes with headphones. Open **Test weather** in the debug panel to switch scenes. **Exit** restores your previous view and weather.
+Try these scenes with headphones. Open **Scenes → Weather** to switch scenes. **Exit** restores your previous view and weather.
 
 | Scene | What to listen for |
 |---|---|
@@ -103,7 +103,7 @@ Try these scenes with headphones. Open **Test weather** in the debug panel to sw
 
 ## Gliding
 
-For a running launch, choose **Places → Mystic launch**. In **Walk**, hold **Shift + W** to run downhill, then tap **Space** to raise the wing. The pilot keeps running as the wing fills. A headwind helps. If the slope is too gentle or a tailwind leaves you short of airspeed, you stay on foot. Press **S** during the run to cancel.
+For a running launch, choose **Scenes → Views → Mystic launch**. In **Walk**, hold **Shift + W** to run downhill, then tap **Space** to raise the wing. The pilot keeps running as the wing fills. A headwind helps. If the slope is too gentle or a tailwind leaves you short of airspeed, you stay on foot. Press **S** during the run to cancel.
 
 For an assisted start anywhere, choose **Glide** beside **Walk** and **Fly**. The wing opens facing the same way. On foot or among trees, you rise to 45 m above the ground or higher to clear the canopy. In open air, you keep your altitude.
 
@@ -205,7 +205,9 @@ The page needs WebGL2 with float render targets, and a real GPU. It picks its ow
 
 **Tour** leaves the opening view above Mystic straight away. If you start within 10 m of a stop, the flight heads for the next one and returns to your starting stop on the next lap. From elsewhere, it heads for the first stop. The route skips viewpoints hidden in cloud. Press **Tour** again to stop.
 
-Under **Places → Secret place**, choose **Save this view** to remember one camera position, direction and walking or flying mode. **Visit** returns to it in the current weather. The bookmark stays in this browser for this site, including the port. If two tabs try to change it at once, the first save wins and the other tab shows the updated bookmark. Clearing site data removes it. The address still includes the current viewpoint, so take care when sharing a link.
+Open **Scenes → Seasons** to change the foliage, paddocks and sunlight at your current viewpoint. The time strip keeps its weather and time of day. Choose **Today** to return to the calendar date. Simulated encounters, weather previews and Sunny practice use their own dates and restore your chosen season on exit.
+
+Under **Scenes → Secret place**, choose **Save this view** to remember one camera position, direction and walking or flying mode. In a preview, **Save position** remembers the same details. **Visit** returns to that spot with the normal lens and current weather. To revisit a simulated encounter, copy the preview link. The bookmark stays in this browser for this site, including the port. If two tabs try to change it at once, the first save wins and the other tab shows the updated bookmark. Clearing site data removes it. Preview links omit your previous camera position. Starting a tour or launching the paraglider ends the preview. Ordinary valley links still include the current viewpoint, so take care when sharing one.
 
 Open **? → Help & settings** for the controls for your current mode. Switching guide tabs leaves your movement mode unchanged. Choose **Graphics detail** below the guide, or leave it on **Auto**. The **About** tab lists the data sources.
 
@@ -237,7 +239,7 @@ Up close, [`sedge.js`](../internal/valley/web/js/sedge.js) builds individual arc
 
 [`water.js`](../internal/valley/web/js/water.js) traces nearby reflections on the previous frame’s air sampling grid, then reads the colour from the resolved image. When Auto changes detail, it keeps the previous colour and distance images until the creek has drawn, so reflections continue across the switch. Outside the frame, after a camera jump and at a distance, the water uses the sky, canopy heights and terrain instead. Falling rain adds rings at close range.
 
-Choose **Test weather** in the panel to jump to a viewpoint with simulated conditions. Click the effect at the bottom to switch it on and off at the same time of day. **Reset view** brings you back to the starting point. **Exit** or **F** restores your previous view and timeline. To open a scene directly, use `/valley?debug=rays` for sunbeams, or replace `rays` with `mist`, `fog`, `clouds`, `gold` or `rain`.
+Open **Scenes → Weather** to try simulated conditions at a preset time and place. Click the effect at the bottom to switch it on and off at the same time of day. **Reset view** brings you back to the starting point. **Exit** restores your previous view and timeline. **F** only toggles stats. To open a scene directly, use `/valley?scene=rays` for sunbeams, or replace `rays` with `mist`, `fog`, `clouds`, `gold`, `rain`, `wind`, `storm` or `night`. Existing `?debug=rays` links also show the performance panel.
 
 **GPU** averages the browser's WebGL timer readings for up to ten sampled frames per second. This can exceed the interval between frames. Use it to compare GPU work across views and detail settings. A dash means the browser has no valid timing yet or does not support GPU timers.
 

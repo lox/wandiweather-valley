@@ -152,6 +152,20 @@ test('close wildlife views restore the normal lens on scene changes and exit', (
   assert.equal(p.viewer.camera.fov, 62);
 });
 
+test('launching from a close-up restores the normal lens without moving the pilot', () => {
+  const p = preview();
+  p.viewer.camera.fov = 62;
+  const scene = WEATHER_SCENES.find(s => s.id === 'rosella');
+  p.start(scene);
+  p.explorer.mode = 'glide';
+  p.stop();
+  assert.equal(p.scene, null);
+  assert.equal(p.viewer.portrait, null);
+  assert.equal(p.viewer.camera.fov, 62);
+  assert.equal(p.explorer.mode, 'glide');
+  assert.deepEqual(p.explorer.view, scene.view);
+});
+
 test('resetting the wildlife demo restores animals that already took flight', () => {
   const p = preview();
   let count = 0;
