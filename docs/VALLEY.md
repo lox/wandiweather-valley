@@ -78,21 +78,21 @@ Open **Scenes → Animals → Wildlife at your chosen time** and choose **Kangar
 
 The animals and their locations are simulated. Kangaroos graze in 16 handpicked clearings and in additional [paddocks](../internal/valley/web/js/paddocks.js) identified from the map. Each new mob needs gently sloping grass near shelter and enough space to bound away clear of fences, roads, buildings and water. The same map gives the same territories on every visit.
 
-Choose **Scenes → Animals → Simulated encounters** to see the animals at a preset time. **Reset view** brings the animals back. **Exit** restores your camera and time of day.
+Choose **Scenes → Animals → Simulated encounters** for six featured encounters at preset times. The links below open all eleven wildlife previews. **Reset view** brings the animals back. **Exit** restores your camera and time of day.
 
 | Scene | What to watch for |
 |---|---|
-| [Kookaburra](http://localhost:8081/valley?debug=birds) | Turn sound on and wait for the bird to call. Its bill follows the notes. Look for the blue wing tips and the claws gripping the sloping branch. |
-| [Crimson rosella](http://localhost:8081/valley?debug=rosella) | Look for the blue cheek patches, scalloped back and long tail. |
-| [Flock takeoff](http://localhost:8081/valley?debug=flock) | After a short pause, 30 white cockatoos lift from the trees and pasture. Listen for the lead bird as the flock crosses the clearing and banks back to land. |
-| [Sulphur-crested cockatoo](http://localhost:8081/valley?debug=sulphur) | Watch the yellow crest unfold and fold back down. |
-| [Gang-gang cockatoo](http://localhost:8081/valley?debug=ganggang) | Look for the male’s red head and curled crest. His mate has a grey head. |
-| [Galah](http://localhost:8081/valley?debug=galah) | Find the pink lookout on the branch and the rest of the flock feeding in the short grass. |
-| [Yellow-tailed black cockatoo](http://localhost:8081/valley?debug=yellowtail) | Look for the yellow cheek patch and long tail panels. |
-| [Morses Creek](http://localhost:8081/valley?debug=creeklife) | Watch for dragonflies over the pools and a pair of swallows banking along the creek. Fallen leaves drift with the current around rocks and sticks. |
-| [Kangaroos](http://localhost:8081/valley?debug=roos) | Watch a grazer brace on both hands and its tail, then swing both feet forward. Walk closer to see the mob bound away. |
-| [Eastern grey](http://localhost:8081/valley?debug=portrait) | Watch the lookout turn its ears and head before it returns to grazing. |
-| [Pouch joey](http://localhost:8081/valley?debug=joey) | Look below the mother's hands for the joey. It ducks back into the pouch as she leans down. |
+| [Kookaburra](https://wandiweather.com/valley?scene=birds) | Turn sound on and wait for the bird to call. Its bill follows the notes. Look for the blue wing tips and the claws gripping the sloping branch. |
+| [Crimson rosella](https://wandiweather.com/valley?scene=rosella) | Look for the blue cheek patches, scalloped back and long tail. |
+| [Flock takeoff](https://wandiweather.com/valley?scene=flock) | After a short pause, 30 white cockatoos lift from the trees and pasture. Listen for the lead bird as the flock crosses the clearing and banks back to land. |
+| [Sulphur-crested cockatoo](https://wandiweather.com/valley?scene=sulphur) | Watch the yellow crest unfold and fold back down. |
+| [Gang-gang cockatoo](https://wandiweather.com/valley?scene=ganggang) | Look for the male’s red head and curled crest. His mate has a grey head. |
+| [Galah](https://wandiweather.com/valley?scene=galah) | Find the pink lookout on the branch and the rest of the flock feeding in the short grass. |
+| [Yellow-tailed black cockatoo](https://wandiweather.com/valley?scene=yellowtail) | Look for the yellow cheek patch and long tail panels. |
+| [Morses Creek](https://wandiweather.com/valley?scene=creeklife) | Watch for dragonflies over the pools and a pair of swallows banking along the creek. Fallen leaves drift with the current around rocks and sticks. |
+| [Kangaroos](https://wandiweather.com/valley?scene=roos) | Watch a grazer brace on both hands and its tail, then swing both feet forward. Walk closer to see the mob bound away. |
+| [Eastern grey](https://wandiweather.com/valley?scene=portrait) | Watch the lookout turn its ears and head before it returns to grazing. |
+| [Pouch joey](https://wandiweather.com/valley?scene=joey) | Look below the mother's hands for the joey. It ducks back into the pouch as she leans down. |
 
 [Wildlife](../internal/valley/web/js/wildlife.js) runs on elapsed time, so speeding up the forecast keeps the animals moving at their usual pace. The viewer shares meshes across the flock and mob, adjusting detail to each animal's size on screen. Close to a mob it adds fine guard hairs and a moving shadow on the grass and soil. The grass parts under the animals as they shift their weight. The animal portraits soften the background while the animal is in view. The forest shadow maps can stay cached as the animals move. Reduced motion keeps the perched birds and grazing mobs still and skips the swallows, insects and falling leaves.
 
@@ -104,14 +104,14 @@ Your first visit starts silent. Tap **Sound on** when the valley opens or use th
 
 The 28 [sound files](VALLEY-SOUNDS.md) total about 3.0 MB. They load on demand and each has its own cache address. Hiding the tab suspends playback. Switching sound off cancels outstanding downloads and closes the audio context.
 
-Try these scenes with headphones. Open **Scenes → Weather** to switch scenes. **Exit** restores your previous view and weather.
+Try these scenes with headphones. Choose **Creek mist** or **Thunderstorm** under **Scenes → Weather**. Use the links below for **Summer gusts** and **Evening shower**. **Exit** restores your previous view and weather.
 
 | Scene | What to listen for |
 |---|---|
-| [Morses Creek at dawn](http://localhost:8081/valley?debug=mist) | Face across the creek, turn around, then follow the faster water. Listen for a bird calling from a nearby gum. |
-| [Summer gusts](http://localhost:8081/valley?debug=wind) | Switch the wind off and listen for cicadas in the gaps. Fly above the trees to leave the insects behind. |
-| [Wandi Pub in a storm](http://localhost:8081/valley?debug=storm) | Walk out from under the verandah. The roof drumming recedes and the open rain brightens. |
-| [Evening shower](http://localhost:8081/valley?debug=night) | Listen for banjo frogs along the wet bank and crickets after dark. |
+| [Morses Creek at dawn](https://wandiweather.com/valley?scene=mist) | Face across the creek, turn around, then follow the faster water. Listen for a bird calling from a nearby gum. |
+| [Summer gusts](https://wandiweather.com/valley?scene=wind) | Switch the wind off and listen for cicadas in the gaps. Fly above the trees to leave the insects behind. |
+| [Wandi Pub in a storm](https://wandiweather.com/valley?scene=storm) | Walk out from under the verandah. The roof drumming recedes and the open rain brightens. |
+| [Evening shower](https://wandiweather.com/valley?scene=night) | Listen for banjo frogs along the wet bank and crickets after dark. |
 
 [`habitat.js`](../internal/valley/web/js/habitat.js) samples mapped water, tree crowns and roofs around the eye. It sums short stretches of creek by length, width, speed and distance. The quiet water and whitewater can come from different directions on a bend. [`soundscape.js`](../internal/valley/web/js/soundscape.js) follows the moving gust pattern used to bend the trees. It estimates shelter and muffles sounds behind intervening terrain. Wildlife follows the selected Sun and season, the weather and the habitat. The live feed currently reports rain without identifying thunderstorms, so you’ll hear thunder only in the storm preview.
 
@@ -223,7 +223,7 @@ The page needs WebGL2 with float render targets, and a real GPU. It picks its ow
 
 Open **Scenes → Seasons** to change the foliage, paddocks and sunlight at your current viewpoint. The time strip keeps its weather and time of day. Choose **Today** to return to the calendar date. Simulated encounters, weather previews and Sunny practice use their own dates and restore your chosen season on exit.
 
-Under **Scenes → Secret place**, choose **Save this view** to remember one camera position, direction and walking or flying mode. In a preview, **Save position** remembers the same details. **Visit** returns to that spot with the normal lens and current weather. To revisit a simulated encounter, copy the preview link. The bookmark stays in this browser for this site, including the port. If two tabs try to change it at once, the first save wins and the other tab shows the updated bookmark. Clearing site data removes it. Preview links omit your previous camera position. Starting a tour or launching the paraglider ends the preview. Ordinary valley links still include the current viewpoint, so take care when sharing one.
+Under **Scenes → Secret place**, choose **Save this view** to remember one camera position, direction and walking or flying mode. In a preview, **Save position** remembers the same details. **Visit** returns to that spot with the normal lens and current weather. To revisit a simulated encounter, copy the preview link. The bookmark stays in this browser for this site, including the port. If two tabs try to change it at once, the first save wins and the other tab shows the updated bookmark. Clearing site data removes it. Preview links omit your previous camera position. Choosing a destination during a preview starts the trip from your current viewpoint with the usual lens and weather. Starting a tour or launching the paraglider also ends the preview. Ordinary valley links still include the current viewpoint, so take care when sharing one.
 
 Open **? → Help & settings** for the controls for your current mode. Switching guide tabs leaves your movement mode unchanged. Choose **Graphics detail** below the guide, or leave it on **Auto**. The **About** tab lists the data sources.
 
