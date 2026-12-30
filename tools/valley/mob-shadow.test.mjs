@@ -74,6 +74,12 @@ test('terrain and meadow foliage share both live shadow maps', () => {
   assert.equal(air.compose.uniforms.uMobDepth.value, near.mob.rt.depthTexture);
   assert.equal(air.compose.uniforms.uMobStrength.value, 1);
   assert.equal(air.compose.uniforms.uMovingDepth, near.moving.shared.uMovingDepth);
+  for (const material of [air.compose, meadow.blades.mesh.material]) {
+    assert.equal(material.uniforms.uMovingReach, near.moving.shared.uMovingReach);
+    assert.match(material.fragmentShader, /reach < uMovingReach/);
+    assert.match(material.fragmentShader, /q\.z \* uMovingRange/);
+    assert.match(material.fragmentShader, /return uMovingStrength \* \(1\.0 - lit \/ 16\.0\)/);
+  }
   assert.match(air.compose.fragmentShader, /max\(moving, mobShade/);
   // Foliage already removed the blocked sunlight. Only use its tag for history.
   assert.match(air.compose.fragmentShader, /surface\.a >= 4\.0 \? surface\.a - 4\.0 : direct \* moving/);

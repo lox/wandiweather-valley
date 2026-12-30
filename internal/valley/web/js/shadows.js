@@ -236,6 +236,8 @@ vec4 castPosition(vec3 world) {
 }
 `;
 
+const HEADROOM = 12; // metres above the caster along the light ray
+
 // Snap the light projection to whole texels so the shadow stays still
 // between steps. Leave room above the subject for a canopy and below it
 // for a long run down a slope at sunset.
@@ -246,7 +248,7 @@ function drawShadow({ near, scene, rt }, matrix, centre, sun, span, depth) {
   matrix.set(
     right.x / span, right.y / span, right.z / span, 0.5 - snap(right),
     up.x / span, up.y / span, up.z / span, 0.5 - snap(up),
-    -sun.x / depth, -sun.y / depth, -sun.z / depth, (centre.dot(sun) + 12) / depth,
+    -sun.x / depth, -sun.y / depth, -sun.z / depth, (centre.dot(sun) + HEADROOM) / depth,
     0, 0, 0, 1,
   );
   const { renderer, camera } = near;
@@ -346,6 +348,7 @@ class MovingShadow {
     this.shared = {
       // Bind a valid shadow sampler even before the first flight.
       uMovingDepth: uniform(near.rt.depthTexture), uMovingMatrix: uniform(new THREE.Matrix4()),
+      uMovingRange: uniform(0), uMovingReach: uniform(0),
       uMovingStrength: uniform(0), uMovingScale: uniform(0), uMovingReversed: uniform(near.reversed),
     };
   }
@@ -370,8 +373,8 @@ class MovingShadow {
     return caster;
   }
 
-  update(subject, sun) {
-    const { uMovingMatrix, uMovingStrength, uMovingScale } = this.shared;
+  update(subject, sun, eye) {
+    const { uMovingMatrix, uMovingStrength, uMovingScale, uMovingRange, uMovingReach } = this.shared;
     uMovingStrength.value = 0;
     if (!subject || !sun || sun.y <= 0.01 || subject.height >= 120) return;
     const { mesh, span, height } = subject;
@@ -388,24 +391,33 @@ class MovingShadow {
     caster.matrixWorld.copy(mesh.matrixWorld);
     uMovingScale.value = 1 / span;
     uMovingStrength.value = smoothstep(120, 55, height) * smoothstep(0.01, 0.08, sun.y);
-    drawShadow(this, uMovingMatrix.value, mesh.position, sun, span, 192);
+    // At low sun the field can be hundreds of metres along the ray.
+    // Allow a span for the raised sail and falling terrain, and include
+    // the chase camera's offset when culling receivers by eye distance.
+    const range = HEADROOM + Math.max(180, (height + span) / sun.y);
+    uMovingRange.value = range;
+    uMovingReach.value = range + eye.distanceTo(mesh.position);
+    drawShadow(this, uMovingMatrix.value, mesh.position, sun, span, range);
   }
 }
 
 export const MOVING_GLSL = /* glsl */ `
 uniform highp sampler2DShadow uMovingDepth;
 uniform mat4 uMovingMatrix;
-uniform float uMovingStrength, uMovingScale;
+uniform float uMovingStrength, uMovingScale, uMovingRange, uMovingReach;
 uniform bool uMovingReversed;
+bool inMovingShadowRange(float reach) {
+  return uMovingStrength > 0.0 && reach < uMovingReach;
+}
 float movingShade(vec3 p) {
   vec3 q = (uMovingMatrix * vec4(p, 1.0)).xyz;
   if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return 0.0;
   // The Sun's angular radius spreads the penumbra about 5 mm per
   // metre. Keep contact sharp and merge fine lines at altitude.
-  float travel = max(0.0, q.z * 192.0 - 12.0);
+  float travel = max(0.0, q.z * uMovingRange - ${HEADROOM}.0);
   float texel = 1.0 / float(textureSize(uMovingDepth, 0).x);
   float spread = max(texel, 0.0047 * travel * uMovingScale);
-  q.z -= 0.015 / 192.0;
+  q.z -= 0.015 / uMovingRange;
   if (uMovingReversed) q.z = 1.0 - q.z;
   float lit = 0.0;
   // Keep the four comparisons in each patch one texel apart, even
@@ -418,7 +430,7 @@ float movingShade(vec3 p) {
     }
     offset = vec2(-offset.y, offset.x);
   }
-  return uMovingStrength * (1.0 - smoothstep(65.0, 175.0, travel)) * (1.0 - lit / 16.0);
+  return uMovingStrength * (1.0 - lit / 16.0);
 }
 `;
 

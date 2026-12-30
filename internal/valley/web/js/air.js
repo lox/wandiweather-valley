@@ -376,13 +376,18 @@ void main() {
   bool receiver = uContacts && surface.a < 0.0 && reach < CONTACT_RANGE;
   // Terrain uses all 16 fragment samplers. Shade contactLight surfaces
   // here. Trees and grass have already shaded their leaves in RGB.
-  bool subject = uMovingStrength > 0.0 && reach < 210.0;
+  bool subject = inMovingShadowRange(reach);
   bool mob = uMobStrength > 0.0 && reach < 140.0;
   float moving = 0.0, direct = 0.0;
   if (surface.a < 0.0 && (subject || mob)) {
     direct = floor(-surface.a / 32.0) / 31.0;
     if (direct > 0.0) {
-      if (subject) moving = movingShade(uCamera + ray);
+      if (subject) {
+        // Undo the camera's curvature offset for distant receivers.
+        vec3 world = uCamera + ray;
+        world.y += dot(ray.xz, ray.xz) * ${(1 / (2 * EARTH_RADIUS)).toExponential(6)};
+        moving = movingShade(world);
+      }
       if (mob) moving = max(moving, mobShade(uCamera + ray));
     }
   }

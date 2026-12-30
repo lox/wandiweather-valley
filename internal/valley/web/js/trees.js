@@ -111,7 +111,7 @@ vec4 shadeLeaf(vec3 direct, vec3 fill, float sun) {
   float moving = 0.0;
   if (sun > 0.001) {
     float reach = distance(uCamera, vWorld);
-    if (uMovingStrength > 0.0 && reach < 210.0) moving = movingShade(vWorld);
+    if (inMovingShadowRange(reach)) moving = movingShade(vWorld);
     if (uMobStrength > 0.0 && reach < 140.0) moving = max(moving, mobShade(vWorld));
   }
   float shadow = moving * beamShare(direct, direct + fill);

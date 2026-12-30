@@ -444,7 +444,7 @@ export class Viewer {
     // Moving shadows still fall on the ground, where the sheet decides the beam.
     const beam = direct && !this.sky.useMoon ? frame.uSunDir.value : null;
     this.near.mob.update(this.wildlife, camera.position, beam);
-    this.near.moving.update(this.subject, beam);
+    this.near.moving.update(this.subject, beam, camera.position);
   }
 
   render(dt = 1 / 60) {
