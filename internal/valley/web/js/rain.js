@@ -3,7 +3,7 @@
 import { THREE, HEADER, unbounded, uniform, vec2, vec3, vec4 } from './gpu.js';
 import { LIGHT_GLSL, pick } from './frame.js';
 import { hash1 } from './wind.js';
-import { lerp, smoothstep } from './maths.js';
+import { smoothstep } from './maths.js';
 
 const COUNT = 14000;
 const NEAR = [7, 9, 7], FAR = [38, 26, 38];
@@ -11,7 +11,8 @@ const NEAR = [7, 9, 7], FAR = [38, 26, 38];
 // number of box lengths in both fields, keeping long showers precise.
 const SPEED_STEPS = 64;
 const PERIOD = NEAR.map((size, i) => size * FAR[i] * SPEED_STEPS);
-const SPAN = 48, SCALE = 8, SIZE = SPAN * SCALE;
+const SPAN = 48, CELL = 2, SIZE = SPAN / CELL, SLOPE_STEPS = 256;
+const cell = d => Math.floor((d + SPAN / 2) / CELL);
 
 // Each drop keeps its seed even when the number of visible streaks changes.
 function seeds() {
@@ -30,47 +31,28 @@ function dropAt(seed, span, travel, eye) {
   return Math.fround(at - span * (Math.floor((at - eye) / span) + 0.5));
 }
 
-// Look along the rain at each convex face, filling between its edges one row
-// at a time. Keep extra heights only where panels overlap: the wind
-// can carry a drop under the upper roof before it reaches a lower one.
-function paintRoof(face, x, z, pixels, lower) {
-  const cell = d => Math.ceil((d + SPAN / 2) * SCALE - 0.5);
-  const first = Math.max(0, cell(Math.min(face[2], face[5], face[8], face[11]) - z));
-  const last = Math.min(SIZE, cell(Math.max(face[2], face[5], face[8], face[11]) - z));
-  let painted = false;
-  for (let j = first; j < last; j++) {
-    const row = z - SPAN / 2 + (j + 0.5) / SCALE;
-    let left = Infinity, right = -Infinity, low, high;
-    for (let a = 0; a < 12; a += 3) {
-      const b = (a + 3) % 12;
-      if ((face[a + 2] > row) === (face[b + 2] > row)) continue;
-      const t = (row - face[a + 2]) / (face[b + 2] - face[a + 2]);
-      const u = lerp(face[a], face[b], t) - x, y = lerp(face[a + 1], face[b + 1], t);
-      if (u < left) { left = u; low = y; }
-      if (u > right) { right = u; high = y; }
-    }
-    const end = Math.min(SIZE, cell(right));
-    for (let i = Math.max(0, cell(left)); i < end; i++) {
-      const t = ((i + 0.5) / SCALE - SPAN / 2 - left) / (right - left);
-      const k = j * SIZE + i;
-      const y = lerp(low, high, t);
-      if (pixels[k]) {
-        if (!lower.has(k)) lower.set(k, []);
-        lower.get(k).push(Math.min(pixels[k], y));
-      }
-      pixels[k] = Math.max(pixels[k], y);
-      painted = true;
-    }
+// The grid only narrows the search. Intersect the rain's actual path
+// with each triangle so drops either side of the same eave can differ.
+function roofHeight(face, x, z, dx, dz) {
+  const u = x - face[0] - face[1] * dx, v = z - face[2] - face[1] * dz;
+  for (let i = 3; i <= 6; i += 3) {
+    const by = face[i + 1] - face[1], cy = face[i + 4] - face[1];
+    const bx = face[i] - face[0] + by * dx, bz = face[i + 2] - face[2] + by * dz;
+    const cx = face[i + 3] - face[0] + cy * dx, cz = face[i + 5] - face[2] + cy * dz;
+    const det = bx * cz - bz * cx;
+    if (!det) continue; // triangular hips repeat their last corner
+    const b = (u * cz - v * cx) / det, c = (v * bx - u * bz) / det;
+    if (b >= 0 && c >= 0 && b + c <= 1) return face[1] + b * by + c * cy;
   }
-  return painted;
+  return 0;
 }
 
 export class Rain {
   constructor(habitat) {
     this.habitat = habitat;
-    this.roof = null;
+    this.roof = new Array(SIZE * SIZE);
     this.hasRoof = false;
-    this.lower = new Map();
+    this.slope = vec2();
     this.path = vec4();
     this.grid = vec2(NaN, NaN);
     this.amount = uniform(0); // share of the streaks in use
@@ -179,34 +161,40 @@ void main() {
   // stays fixed in the world and looking around never repaints the grid.
   shelter(eye) {
     const grid = this.grid, path = this.path, v = this.velocity.value;
-    // Snap only the shelter slope. Its error over 20 m stays below half
-    // a cell, avoiding a grid repaint for every weather interpolation.
-    const slope = speed => Math.round(256 * speed / -v.y) / 256;
-    const dx = slope(v.x), dz = slope(v.z);
+    // Round the wind only for indexing. Keep the exact ray for collisions.
+    const slope = this.slope.set(v.x / -v.y, v.z / -v.y);
+    const snap = d => Math.round(d * SLOPE_STEPS) / SLOPE_STEPS;
+    const dx = snap(slope.x), dz = snap(slope.y);
     // Normalise each projection axis so the whole 20 m sphere still fits
     // in the patch even when the wind drives the rain almost sideways.
     const sx = 1 / Math.hypot(1, dx), sz = 1 / Math.hypot(1, dz);
-    const x = Math.round((eye.x + eye.y * dx) * sx / 8) * 8;
-    const z = Math.round((eye.z + eye.y * dz) * sz / 8) * 8;
+    const x = Math.round((eye.x + eye.y * slope.x) * sx / 8) * 8;
+    const z = Math.round((eye.z + eye.y * slope.y) * sz / 8) * 8;
     if (x === grid.x && z === grid.y && dx === path.x && dz === path.y) return;
     path.set(dx, dz, sx, sz);
     grid.set(x, z);
     this.hasRoof = false;
-    this.lower.clear();
-    // Query the full snapped patch so every ray stays valid until it moves.
-    const faces = this.habitat.nearbyRoofs(x / sx, z / sz, dx, dz, SPAN / (2 * sx), SPAN / (2 * sz));
-    if (!faces.length) return;
-    const pixels = this.roof ??= new Float32Array(SIZE * SIZE);
-    pixels.fill(0);
-    const projected = new Float64Array(12);
+    this.roof.fill(null);
+    // Allow half a slope step either way. Query out to 4096 m elevation,
+    // then narrow each face's bounds using its actual corner heights.
+    const margin = 4096 / (2 * SLOPE_STEPS);
+    const faces = this.habitat.nearbyRoofs(x / sx, z / sz, dx, dz, SPAN / (2 * sx) + margin, SPAN / (2 * sz) + margin);
     for (const face of faces) {
+      let x0 = SIZE, x1 = -1, z0 = SIZE, z1 = -1;
       for (let i = 0; i < 12; i += 3) {
-        const y = face[i + 1];
-        projected[i] = (face[i] + y * dx) * sx;
-        projected[i + 1] = y;
-        projected[i + 2] = (face[i + 2] + y * dz) * sz;
+        const y = face[i + 1], pad = Math.abs(y) / (2 * SLOPE_STEPS);
+        const u = (face[i] + y * dx) * sx - x, w = (face[i + 2] + y * dz) * sz - z;
+        x0 = Math.min(x0, cell(u - pad));
+        x1 = Math.max(x1, cell(u + pad));
+        z0 = Math.min(z0, cell(w - pad));
+        z1 = Math.max(z1, cell(w + pad));
       }
-      if (paintRoof(projected, x, z, pixels, this.lower)) this.hasRoof = true;
+      for (let j = Math.max(0, z0); j <= Math.min(SIZE - 1, z1); j++) {
+        for (let i = Math.max(0, x0); i <= Math.min(SIZE - 1, x1); i++) {
+          (this.roof[j * SIZE + i] ??= []).push(face);
+          this.hasRoof = true;
+        }
+      }
     }
   }
 
@@ -214,17 +202,17 @@ void main() {
   // it already missed the top panel, clip the streak at the next one.
   // Outside the grid (null) we have no history, unlike open sky (zero).
   roofAt(x, y, z, ceiling = Infinity) {
-    const grid = this.grid, path = this.path;
-    const u = Math.floor(((x + y * path.x) * path.z - grid.x + SPAN / 2) * SCALE);
-    const v = Math.floor(((z + y * path.y) * path.w - grid.y + SPAN / 2) * SCALE);
+    const { grid, path, slope } = this;
+    const px = x + y * slope.x, pz = z + y * slope.y;
+    const u = cell(px * path.z - grid.x), v = cell(pz * path.w - grid.y);
     if (u < 0 || u >= SIZE || v < 0 || v >= SIZE) return null;
-    if (!this.hasRoof) return 0;
-    const cell = v * SIZE + u, roof = this.roof[cell];
-    if (roof <= ceiling) return roof;
-    const lower = this.lower.get(cell);
-    if (!lower) return 0;
+    const faces = this.roof[v * SIZE + u];
+    if (!faces) return 0;
     let next = 0;
-    for (const h of lower) if (h <= ceiling) next = Math.max(next, h);
+    for (const face of faces) {
+      const h = roofHeight(face, px, pz, slope.x, slope.y);
+      if (h > next && h <= ceiling) next = h;
+    }
     return next;
   }
 

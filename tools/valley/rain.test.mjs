@@ -159,6 +159,40 @@ test('rendered rain and recorded hits agree at the eave after 14 km of drift', (
   assert.doesNotMatch(material.fragmentShader, /textureLod\(uRoof/);
 });
 
+test('drops a centimetre either side of an unaligned eave keep their own hit history', () => {
+  const rain = new Rain({ nearbyRoofs: () => [[1.09, 24, -3, 4, 24, -3, 4, 24, 3, 1.09, 24, 3]] });
+  frame.uCamera.value.set(2, 23, 0);
+  const { seed, drop } = rain.mesh.geometry.attributes;
+  for (const [i, x] of [1.08, 1.10].entries()) {
+    seed.setXYZW(i, (57 + x) / (38 * 3.7), 37.1 / (26 * 3.7), 19 / (38 * 3.7), 1);
+  }
+  rain.set(13);
+  const fall = metres => {
+    rain.advance(metres / -rain.velocity.value.y);
+    rain.draw(gpu, output, null, view());
+    return [drop.getW(0), drop.getW(1)];
+  };
+  assert.deepEqual(fall(0), [0, 24], 'only the inside streak is clipped');
+  assert.deepEqual(fall(0.2), [0, -1], 'the inside drop hits the roof');
+  assert.deepEqual(fall(1), [0, -1], 'it cannot reappear below the roof');
+});
+
+test('oblique rain clips to the exact sloping hip or the awning below it', () => {
+  const rain = new Rain({ nearbyRoofs: () => [
+    [0, 24, 0, 4, 26, 0, 0, 24, 4, 0, 24, 4],
+    [0, 22, 0, 5, 22, 0, 5, 22, 5, 0, 22, 5],
+  ] });
+  const slope = 0.5018;
+  rain.set(13);
+  rain.set(13, [slope * -rain.velocity.value.y / 0.8, 0]);
+  rain.shelter({ x: 2, y: 20, z: 2 });
+  // At x=2.02 the hip ends at z=1.98, y=25.01. Its two sides share a grid cell.
+  const x = 2.02 + 5.01 * slope;
+  assert.equal(rain.roofAt(x, 20, 1.981), 22);
+  assert.ok(Math.abs(rain.roofAt(x, 20, 1.979) - 25.01) < 1e-6);
+  assert.equal(rain.roofAt(x, 20, 1.979, 24), 22, 'the drop already missed the hip');
+});
+
 test('rain can blow under the windward eave while the roof shelters its lee', () => {
   const faces = [[0, 24, -4, 4, 24, -4, 4, 24, 4, 0, 24, 4]];
   let queries = 0;
