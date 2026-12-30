@@ -4,6 +4,7 @@ import { Air } from '../../internal/valley/web/js/air.js';
 import { frame } from '../../internal/valley/web/js/frame.js';
 import { THREE, vec3 } from '../../internal/valley/web/js/gpu.js';
 import { noClouds } from '../../internal/valley/web/js/shadows.js';
+import { Sky } from '../../internal/valley/web/js/sky.js';
 import { Thermals } from '../../internal/valley/web/js/thermals.js';
 import { Viewer } from '../../internal/valley/web/js/viewer.js';
 import { OVERCAST, Weather } from '../../internal/valley/web/js/weather.js';
@@ -187,6 +188,26 @@ test('under solid cloud the ground reflects only the diffuse share of daylight',
   assert.ok(Math.abs(frame.uMeanBounce.value.y - 0.082 * sky) < 1e-6);
 });
 
+test('a high wing catches the last direct sunlight after sunset in the valley', () => {
+  const viewer = noon(), sky = new Sky();
+  const angle = -Math.PI / 180;
+  viewer.sky.sun = { altitude: -1, dir: [Math.cos(angle), Math.sin(angle), 0] };
+  viewer.sky.uniforms = sky.uniforms;
+  viewer.sky.sunLight = sky.extinction(-1, 0.4);
+  viewer.updateLight();
+  assert.equal(frame.uSunLight.value.length(), 0, 'the Sun has set at 400 m');
+  assert.ok(sky.extinction(-1, 1.5)[0] > 0, 'red light still reaches 1500 m');
+  for (const colour of [null, [1, 0, 0]]) {
+    const { uniforms, vertexShader, fragmentShader } = wing(colour, undefined, viewer).material;
+    assert.equal(uniforms.uTransmittance, sky.uniforms.uTransmittance);
+    assert.equal(uniforms.uLightTop, viewer.air.lightTop);
+    assert.ok(uniforms.uLightTop.value.x > 0);
+    assert.match(vertexShader, /vLight = uLightTop \* sunTransmittance\(R_GROUND \+ 0\.001 \* world\.y, uSunDir\.y\)/);
+    assert.match(fragmentShader, /direct = vLight \* beam \* max\(sun, 0\.0\)/);
+    assert.match(fragmentShader, /direct \+= through \* vLight \* beam \* max\(-sun, 0\.0\)/);
+  }
+});
+
 test('a wing clearing an overcast deck still sees the beam through high cloud', () => {
   const viewer = noon();
   viewer.clouds.cover = 1;
@@ -198,7 +219,7 @@ test('a wing clearing an overcast deck still sees the beam through high cloud', 
     assert.equal(uniforms.uDirect?.value, 0, 'the ground sheet stays dark');
     assert.equal(uniforms.uHighDirect?.value, beam);
     assert.equal(uniforms.uCloud.value.y + uniforms.uCloud.value.z, top);
-    assert.equal(uniforms.uSunLight.value.y, Math.PI);
+    assert.equal(frame.uSunLight.value.y, Math.PI);
   }
   assert.match(vertexShader, /if \(world\.y >= top && uSunDir\.y >= 0\.0\) return uHighDirect;/);
   assert.match(fragmentShader, /if \(beam > 0\.001\) beam \*= nearSun\(world, n,/);
