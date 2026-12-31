@@ -32,6 +32,23 @@ function advance(e, seconds, weather = air) {
   }
 }
 
+test('the pilot keeps casting from the harness in first person and leaves no shadow in Fly', () => {
+  const e = visitor(12);
+  e.startGlide();
+  advance(e, 1);
+  const subject = e.viewer.subject;
+  assert.equal(subject.mesh, e.glideView.mesh);
+  const start = subject.mesh.position.clone();
+  e.switchView();
+  advance(e, 1);
+  assert.ok(!subject.mesh.visible);
+  assert.equal(subject.height, e.pilot.height);
+  assert.ok(subject.mesh.position.distanceTo(start) > 9);
+  assert.equal(subject.mesh.position.x, e.pilot.x);
+  e.takeOff();
+  assert.equal(e.viewer.subject, null);
+});
+
 test('Glide takes over here, facing the same way, and follows changing valley wind', () => {
   const e = visitor();
   e.tour([{ x: 0, z: 0 }]);
@@ -446,6 +463,7 @@ test('pilot view rises to walking height without a chase shot or a fade', () => 
     assert.ok(Math.abs(viewer.pitch - pitch) < 0.02);
   }
   assert.equal(e.mode, 'walk');
+  assert.equal(viewer.subject, null);
   assert.deepEqual(viewer.camera.position.toArray(), [p.x, p.y + 1.7, p.z]);
 });
 
@@ -463,6 +481,10 @@ test('a practice retry during the handoff clears the fade and opens on the full 
       e.glideView.open(true);
       advance(e, 1 / 30);
       assert.ok(viewer.tracked.visible && Math.abs(e.pilot.x - viewer.camera.position.x - 19) < 1e-6);
+      assert.equal(viewer.subject.mesh, e.glideView.mesh);
+      assert.equal(viewer.subject.height, e.pilot.height);
+      assert.equal(viewer.subject.mesh.position.x, e.pilot.x);
+      assert.equal(viewer.subject.mesh.matrixWorld.elements[13], e.pilot.y + 0.5, 'the seat is airborne on the first retry frame');
     } else if (action === 'switch') e.switchView();
     else e.takeOff();
     assert.ok(!style.opacity);

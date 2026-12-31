@@ -13,8 +13,8 @@ const WATER = 112, ROOF = 24;
 const cell = v => Math.floor(v / 128);
 const key = (i, j) => i * 4096 + j;
 
-// Put a reach or roof in every cell you can hear it from. The mix at a cell
-// boundary is continuous because only silent sources enter or leave the list.
+// Acoustic sources include their audible range in the radius, so only
+// silent sources enter or leave the list at a cell boundary.
 function index(map, x, z, radius, part) {
   for (let j = cell(z - radius); j <= cell(z + radius); j++) {
     for (let i = cell(x - radius); i <= cell(x + radius); i++) {
@@ -132,7 +132,8 @@ export class Habitat {
     }
     this.streams = new Map();
     this.roofs = new Map();
-    const { current: { water }, roofs, verandas, footprints } = viewer;
+    this.soundRoofs = new Map();
+    const { current: { water }, roofs, verandas, rainOnlyRoofs = [], footprints } = viewer;
     const { data } = water;
     for (let i = 0; i < water.index.length; i += 6) {
       const a = water.index[i] * 7, b = water.index[i + 2] * 7;
@@ -145,20 +146,28 @@ export class Habitat {
         { ax, ay, az, dx, dy, dz, length, half: data[a + 5], speed: data[a + 6], end: data[b + 6],
           bend: water.bar?.[a / 7] ?? 0, endBend: water.bar?.[b / 7] ?? 0 });
     }
-    // Landmarks and lean-to verandas supply pitched faces. Main roofs of
-    // ordinary buildings use the rotated footprint at ridge height.
-    for (const faces of [roofs, verandas]) {
+    // Rain stops on each pitched face. Extra panels on houses, landmarks
+    // and shop fronts leave their existing acoustic sources unchanged.
+    for (const faces of [roofs, verandas, rainOnlyRoofs]) {
       for (let i = 0; i < faces.length; i += 12) {
-        const f = faces.slice(i, i + 12);
+        const f = faces.subarray?.(i, i + 12) ?? faces.slice(i, i + 12);
         const radius = Math.max(...[3, 6, 9].map(j => Math.hypot(f[j] - f[0], f[j + 2] - f[2])));
-        index(this.roofs, f[0], f[2], radius + ROOF, f);
+        // Bin the visible panels by height as well as position. Keep the
+        // whole pitch in one band, extending its bounds over the ridge.
+        const level = cell(f[1]);
+        if (!this.roofs.has(level)) this.roofs.set(level, { cells: new Map(), low: Infinity, high: -Infinity });
+        const band = this.roofs.get(level);
+        band.low = Math.min(band.low, f[1], f[4], f[7], f[10]);
+        band.high = Math.max(band.high, f[1], f[4], f[7], f[10]);
+        index(band.cells, f[0], f[2], radius, f);
+        if (faces !== rainOnlyRoofs) index(this.soundRoofs, f[0], f[2], radius + ROOF, f);
       }
     }
     for (let i = 0; i < footprints.length; i += 6) {
       const [x, z, a, b, angle, top] = footprints.slice(i, i + 6);
       const c = Math.cos(angle), s = Math.sin(angle);
       const corner = (u, v) => [x + u * c - v * s, top, z - u * s - v * c];
-      index(this.roofs, x, z, Math.hypot(a, b) + ROOF, [
+      index(this.soundRoofs, x, z, Math.hypot(a, b) + ROOF, [
         ...corner(-a, -b), ...corner(-a, b), ...corner(a, b), ...corner(a, -b),
       ]);
     }
@@ -188,13 +197,31 @@ export class Habitat {
     return this.streams.get(key(cell(x), cell(z))) ?? [];
   }
 
+  // Sweep the rain patch upwind through each occupied band. Its centre
+  // at height y is (x - y * dx, z - y * dz). A panel can span many cells.
+  nearbyRoofs(x, z, dx = 0, dz = 0, rx = ROOF, rz = ROOF) {
+    const found = new Set();
+    for (const { cells, low, high } of this.roofs.values()) {
+      const x0 = cell(x - Math.max(low * dx, high * dx) - rx);
+      const x1 = cell(x - Math.min(low * dx, high * dx) + rx);
+      const z0 = cell(z - Math.max(low * dz, high * dz) - rz);
+      const z1 = cell(z - Math.min(low * dz, high * dz) + rz);
+      for (let j = z0; j <= z1; j++) {
+        for (let i = x0; i <= x1; i++) {
+          const faces = cells.get(key(i, j));
+          if (faces) for (const face of faces) found.add(face);
+        }
+      }
+    }
+    return [...found];
+  }
+
   sample(x, y, z) {
     const pool = source(), riffle = source(), canopy = source(), roof = source();
-    const k = key(cell(x), cell(z));
     for (const r of this.reaches(x, z)) waterAt(r, x, y, z, pool, riffle);
     forestAt(this.viewer, x, y, z, canopy);
     let sheltered = false;
-    for (const face of this.roofs.get(k) || []) if (roofAt(face, x, y, z, roof)) sheltered = true;
+    for (const face of this.soundRoofs.get(key(cell(x), cell(z))) ?? []) if (roofAt(face, x, y, z, roof)) sheltered = true;
     for (const s of [pool, riffle, canopy, roof]) {
       s.x = s.gain ? s.x / s.gain : x;
       s.y = s.gain ? s.y / s.gain : y;

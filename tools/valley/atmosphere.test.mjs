@@ -4,9 +4,11 @@ import { Air } from '../../internal/valley/web/js/air.js';
 import { frame } from '../../internal/valley/web/js/frame.js';
 import { THREE, vec3 } from '../../internal/valley/web/js/gpu.js';
 import { noClouds } from '../../internal/valley/web/js/shadows.js';
+import { Sky } from '../../internal/valley/web/js/sky.js';
 import { Thermals } from '../../internal/valley/web/js/thermals.js';
 import { Viewer } from '../../internal/valley/web/js/viewer.js';
 import { OVERCAST, Weather } from '../../internal/valley/web/js/weather.js';
+import { wing } from '../../internal/valley/web/js/wing.js';
 
 function weather({ dewpoint = 11.5, wind_speed = 1, rain_rate = 0, altitude = 6 } = {}) {
   const time = '2026-04-25T20:00:00Z';
@@ -141,6 +143,38 @@ test('before the first sky reading, reflected sunlight cannot feed back into the
   }
 });
 
+test('jumping into night cannot amplify the previous daylight while the GPU reads the new sky', () => {
+  const v = noon();
+  v.sky.clearSky = new Float64Array(27);
+  v.sky.clearSky.set([0.4, 0.5, 0.6]);
+  v.sky.ambientView = { exposure: 1 };
+  v.updateLight();
+  const day = frame.uBounceSky.value.length();
+  v.sky.sunLight = [0, 0, 0];
+  v.sky.exposure = 1e5;
+  v.updateLight();
+  assert.ok(frame.uBounceSky.value.length() < day);
+  v.post.reset = false;
+  v.sky.ambientView = { exposure: v.sky.exposure };
+  v.sky.clearSky[0] = 1e-8;
+  v.sky.clearSky.fill(0, 1);
+  v.updateLight();
+  assert.ok(frame.uBounceSky.value.x > 0);
+  assert.equal(v.post.reset, true, 'adapt once to the new sky, discarding the transition frame');
+});
+
+test('fog under a solid cloud deck cannot scatter a second copy of the direct beam', () => {
+  const v = noon();
+  v.sky.clearSky = new Float64Array(27);
+  v.clouds.cover = 1;
+  v.air.setWeather({ ...weather(), cover: 1, fog: 0 });
+  v.updateLight();
+  const overcast = frame.uBounceSky.value.clone();
+  v.air.fogOver = () => 2;
+  v.updateLight();
+  assert.ok(frame.uBounceSky.value.distanceTo(overcast) < 1e-6);
+});
+
 test('under solid cloud the ground reflects only the diffuse share of daylight', () => {
   const viewer = noon();
   viewer.sky.clearSky = new Float64Array(27);
@@ -152,6 +186,162 @@ test('under solid cloud the ground reflects only the diffuse share of daylight',
   const sky = frame.uBounceSky.value.y;
   assert.ok(Math.abs(sky / OVERCAST - 1) < 0.01);
   assert.ok(Math.abs(frame.uMeanBounce.value.y - 0.082 * sky) < 1e-6);
+});
+
+test('a high wing catches the last direct sunlight after sunset in the valley', () => {
+  const viewer = noon(), sky = new Sky();
+  const angle = -Math.PI / 180;
+  viewer.sky.sun = { altitude: -1, dir: [Math.cos(angle), Math.sin(angle), 0] };
+  viewer.sky.uniforms = sky.uniforms;
+  viewer.sky.sunLight = sky.extinction(-1, 0.4);
+  viewer.updateLight();
+  assert.equal(frame.uSunLight.value.length(), 0, 'the Sun has set at 400 m');
+  assert.ok(sky.extinction(-1, 1.5)[0] > 0, 'red light still reaches 1500 m');
+  for (const colour of [null, [1, 0, 0]]) {
+    const { uniforms, vertexShader, fragmentShader } = wing(colour, undefined, viewer).material;
+    assert.equal(uniforms.uTransmittance, sky.uniforms.uTransmittance);
+    assert.equal(uniforms.uLightTop, viewer.air.lightTop);
+    assert.ok(uniforms.uLightTop.value.x > 0);
+    assert.match(vertexShader, /vLight = uLightTop \* sunTransmittance\(R_GROUND \+ 0\.001 \* world\.y, uSunDir\.y\)/);
+    assert.match(fragmentShader, /direct = vLight \* beam \* max\(sun, 0\.0\)/);
+    assert.match(fragmentShader, /direct \+= through \* vLight \* beam \* max\(-sun, 0\.0\)/);
+  }
+});
+
+test('a wing clearing an overcast deck still sees the beam through high cloud', () => {
+  const viewer = noon();
+  viewer.clouds.cover = 1;
+  viewer.sky.clearSky = new Float64Array(27);
+  const { uniforms, vertexShader, fragmentShader } = wing(null, undefined, viewer).material;
+  for (const [base, thick, high, top, beam] of [[900, 600, 0, 1500, 1], [1100, 850, 1, 1950, 0.65]]) {
+    viewer.air.setWeather({ ...weather(), cover: 1, base, thick, high, fog: 0 });
+    viewer.updateLight();
+    assert.equal(uniforms.uDirect?.value, 0, 'the ground sheet stays dark');
+    assert.equal(uniforms.uHighDirect?.value, beam);
+    assert.equal(uniforms.uCloud.value.y + uniforms.uCloud.value.z, top);
+    assert.equal(frame.uSunLight.value.y, Math.PI);
+  }
+  assert.match(vertexShader, /if \(world\.y >= top && uSunDir\.y >= 0\.0\) return uHighDirect;/);
+  assert.match(fragmentShader, /if \(beam > 0\.001\) beam \*= nearSun\(world, n,/);
+});
+
+test('nearby shadows follow a wing through overcast while the ground stays shaded', () => {
+  const viewer = noon(), base = 900;
+  viewer.scene = new THREE.Scene();
+  viewer.camera = new THREE.PerspectiveCamera();
+  let maps = 0, mob, moving;
+  viewer.near = {
+    update() { maps++; },
+    mob: { update(wildlife, eye, beam) { mob = beam; } },
+    moving: { update(subject, beam) { moving = beam; } },
+  };
+  viewer.air.setWeather({ ...weather(), base, cover: 1 });
+  for (const colour of [null, [1, 0, 0]]) {
+    const mesh = wing(colour, undefined, viewer);
+    viewer.scene.add(mesh);
+    const before = maps;
+    mesh.position.y = base - 50;
+    viewer.updateShadows();
+    assert.equal(maps, before, 'fully below cloud base');
+    mesh.position.y = base - 2;
+    viewer.updateShadows();
+    assert.equal(maps, before + 1, 'the sail can reach sunlight before the pilot');
+    mesh.position.y = base + 2000;
+    viewer.updateShadows();
+    assert.equal(maps, before + 2, 'above the cloud top');
+    assert.equal(mob, null);
+    assert.equal(moving, null);
+    mesh.visible = false;
+    viewer.updateShadows();
+    assert.equal(maps, before + 2, 'hidden wings do not keep the maps active');
+  }
+  viewer.air.setWeather({ ...weather(), base, cover: 0 });
+  viewer.updateShadows();
+  assert.equal(maps, 5, 'clear ground still needs nearby shadows');
+  assert.equal(mob, frame.uSunDir.value);
+  assert.equal(moving, frame.uSunDir.value);
+});
+
+test('entering overcast at cloud base starts with the shaded sheet for both cloud shapes', () => {
+  const viewer = noon();
+  const { uniforms, vertexShader } = wing(null, undefined, viewer).material;
+  for (const heap of [0, 1]) {
+    const state = { ...weather(), base: 650, thick: 400, heap, high: 0.35 };
+    viewer.air.setWeather({ ...state, cover: 0 });
+    assert.equal(uniforms.uCloud.value.x, 1, 'only clear sky skips the volume');
+    viewer.air.setWeather({ ...state, cover: 1 });
+    const { x: threshold, y: base, z: thickness } = uniforms.uCloud.value;
+    assert.ok(Math.abs(threshold - (heap ? 0.22 : 0.20)) < 1e-6);
+    assert.equal(uniforms.uDirect.value, 0);
+    assert.ok(uniforms.uHighDirect.value > 0);
+    assert.equal(base + thickness, 1050);
+  }
+  assert.match(vertexShader, /if \(rise < first\)[^}]*mix\(sheet, beam, smoothstep\(0\.0, first, rise\)\)/);
+  assert.doesNotMatch(vertexShader, /uCloud\.x.*return uHighDirect/);
+});
+
+test('visitor and distant wings trace the remaining cloud from the moving sail towards the Sun', () => {
+  const viewer = noon();
+  const { air } = viewer;
+  const state = { ...weather(), cover: 0.55, base: 1200, thick: 800, high: 0.5 };
+  air.setWeather(state);
+  for (const colour of [null, [1, 0, 0]]) {
+    const { uniforms, vertexShader, fragmentShader } = wing(colour, undefined, viewer).material;
+    for (const key of ['uCloudNoise', 'uCloudDrift', 'uCloud', 'uSunDir', 'uCloudSheet']) {
+      assert.equal(uniforms[key], air.shade.uniforms[key], key);
+    }
+    assert.match(vertexShader, /world\.y <= base.*return cloudSun\(world\)/);
+    assert.match(vertexShader, /vec2 span = cloudSpan\(world\.y, uSunDir\.y\)/);
+    assert.match(vertexShader, /world\.xz - uSunDir\.xz/, 'project the blend back to the shadow sheet');
+    assert.doesNotMatch(fragmentShader, /cloudAt\(/, 'the cloud trace runs once per vertex');
+  }
+});
+
+test('a descending dusk ray enters the deck from above and can graze past its top', () => {
+  const viewer = noon();
+  const { vertexShader } = wing(null, undefined, viewer).material;
+  // From 1 m above a 1050 m top, -0.5° crosses the curved layer, whereas
+  // a nearly level ray misses it. The view and the sail use the same chord.
+  for (const shader of [viewer.air.march.fragmentShader, vertexShader]) {
+    assert.match(shader, /y > top \? toShell\(y, up, top, false\) : 0\.0/);
+    assert.match(shader, /toShell\(y, up, base, false\)/);
+    assert.match(shader, /toShell\(y, up, top, true\)/);
+  }
+  assert.match(vertexShader, /if \(span\.x < 0\.0\) return uHighDirect/);
+});
+
+test('a dusk beam that clears the ground crosses the far side of the cloud deck too', () => {
+  const viewer = noon();
+  const { vertexShader } = wing(null, undefined, viewer).material;
+  // At 700 m looking down 0.5°, the ray exits a 650–1050 m layer at 6 km,
+  // clears the ground, and crosses cloud again between 122 and 160 km.
+  assert.match(vertexShader, /float depth = wingDepth\(world, span\)/);
+  assert.match(vertexShader, /uSunDir\.y < 0\.0 && toShell\(world\.y, uSunDir\.y, 0\.0, false\) < 0\.0/);
+  assert.match(vertexShader, /float back = toShell\(world\.y, uSunDir\.y, base, true\)/);
+  assert.match(vertexShader, /if \(back > 0\.0\) depth \+= wingDepth\(world, vec2\(back, toShell\(world\.y, uSunDir\.y, top, true\)\)\)/);
+  assert.doesNotMatch(viewer.air.march.fragmentShader, /wingDepth/);
+});
+
+test('an in-cloud wing uses the same optical path through sunset on either side of the horizon', () => {
+  const { vertexShader } = wing(null, undefined, noon()).material;
+  // At 850 m in a 650–1050 m layer, the curved ray travels about 54 km
+  // at the horizon. Switching to the sheet's capped projection would jump
+  // to a 4 km trace and only 1.33 km of optical path in the same cloud.
+  assert.doesNotMatch(vertexShader, /cloudBeam\(|if \(uSunDir\.y < 0\.0\)/);
+  assert.match(vertexShader, /ds = \(span\.y - span\.x\) \/ 9\.0/);
+  assert.match(vertexShader, /cloudPoint\(world, uSunDir, span\.x \+ \(float\(k\) \+ 0\.5\) \* ds\)/);
+  assert.match(vertexShader, /return depth \* ds;/);
+  assert.match(vertexShader, /beam = uHighDirect \* cloudTransmission\(depth \* uCloudDrift\.z\)/);
+});
+
+test('the low Sun shadow sheet caps horizontal reach but samples the full climb to cloud top', () => {
+  const { fragmentShader } = noon().air.shade;
+  // At 1° the capped slant has only 35% of the true horizontal reach.
+  // Applying that factor to the rise too would miss the upper cloud.
+  assert.match(fragmentShader, /vec2 slope = uSunDir\.xz \/ max\(uSunDir\.y, 0\.05\)/);
+  assert.match(fragmentShader, /vec3 d = vec3\(slope\.x, 1\.0, slope\.y\)/);
+  assert.match(fragmentShader, /ds = rise \/ 9\.0/);
+  assert.match(fragmentShader, /k < 9; k\+\+\) depth \+= cloudAt\(start \+ d \* \(float\(k\) \+ 0\.5\) \* ds/);
 });
 
 test('cloud and contact shadows follow the same direct beam until the last cloud gaps close', () => {
@@ -496,4 +686,13 @@ test('dry air keeps the full sample grid and the first drop or mist restores wet
   assert.equal(dry.uniforms.uPick, wet.uniforms.uPick);
   assert.deepEqual(dry.uniforms.uFull.value.toArray(), [2642, 1739]);
   assert.equal(draws.length, 8, 'one march and one reconstruction per frame');
+});
+
+test('moving shade survives air composition separately from contact and moving body tags', () => {
+  const { fragmentShader: compose } = atmosphere().compose;
+  // Grass has already shaded the direct RGB. Other surfaces still carry
+  // the direct share for the air pass, including when contacts are off.
+  assert.match(compose, /surface\.a >= 4\.0 \? surface\.a - 4\.0 : direct \* moving/);
+  assert.match(compose, /nearTag -= 0\.25 \* shadow/);
+  assert.match(compose, /surface\.a < 3\.5/);
 });

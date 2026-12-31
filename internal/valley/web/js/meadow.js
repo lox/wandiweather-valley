@@ -9,8 +9,8 @@ import { BRACKEN_GLSL, PAINT_GLSL, ROOT_GLSL, SWARD_GLSL } from './ground.js';
 import { BRAMBLE, FERN, LEAF_LAYERS, TUSSOCK } from './leaves.js';
 import { Litter } from './litter.js';
 import { sedge } from './sedge.js';
-import { CAST_GLSL, MOB_GLSL, SHADOW_GLSL } from './shadows.js';
-import { LEAF_LIGHT_GLSL, WIND_GLSL } from './trees.js';
+import { CAST_GLSL, SHADOW_GLSL } from './shadows.js';
+import { LEAF_LIGHT_GLSL, LEAF_SHADOW_GLSL, WIND_GLSL } from './trees.js';
 
 const STRIP = 4; // short runs keep fewer off-screen cells attached to visible ones
 const SEDGE_BLEND = 1.5; // metres either side of a tuft's changeover distance
@@ -115,17 +115,22 @@ float bankStep(Spot s, vec2 xz) {
 }
 `;
 
-const PLANT_FRAGMENT_HEAD = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LAMP_GLSL}${LEAF_LIGHT_GLSL}${SHADOW_GLSL}
-${MOB_GLSL}
+const FRAGMENT_HEAD = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_LIGHT_GLSL}${SHADOW_GLSL}
 in vec3 vWorld, vNormal, vTone; in vec4 vCoord; // texture place and layer, shade
 uniform vec3 uCamera; uniform float uFrame, uWet;
 out vec4 o;
-vec3 lit(vec3 albedo, vec3 n, float ao, float noise) {
+`;
+
+const PLANT_FRAGMENT_HEAD = /* glsl */ `${FRAGMENT_HEAD}${LAMP_GLSL}${LEAF_SHADOW_GLSL}
+vec4 lit(vec3 albedo, vec3 n, float ao, float noise) {
   vec3 toEye = normalize(uCamera - vWorld);
   float cloud = cloudSun(vWorld), sun = ridgeSun(vWorld.xz, 0.2) * cloud;
   vec3 bounce = bounceAt(vWorld.xz, cloud, uWet);
-  if (sun > 0.001) sun *= nearSun(vWorld, n, distance(uCamera, vWorld), noise) * (1.0 - mobShade(vWorld));
-  return lightLeaf(albedo * (1.0 - 0.2 * uWet), n, toEye, sun, ao, vec2(0.25 + 0.6 * uWet, 0.55), bounce) + albedo * ao * lampLight(vWorld, n);
+  if (sun > 0.001) sun *= nearSun(vWorld, n, distance(uCamera, vWorld), noise);
+  vec3 direct, sky;
+  lightLeaf(albedo * (1.0 - 0.2 * uWet), n, toEye, sun, ao, vec2(0.25 + 0.6 * uWet, 0.55), bounce, direct, sky);
+  vec3 fill = sky + albedo * ao * lampLight(vWorld, n);
+  return shadeLeaf(direct, fill, sun);
 }
 `;
 
@@ -249,7 +254,7 @@ const BLADE_FRAGMENT = `${PLANT_FRAGMENT_HEAD}${SEDGE_MASK}
 void main() {
   float noise = dither(gl_FragCoord.xy, uFrame);
   sedgeMask(noise);
-  o = vec4(lit(vTone * mix(0.72, 1.12, vCoord.y), normalize(vNormal), vCoord.w, noise), 1.0);
+  o = lit(vTone * mix(0.72, 1.12, vCoord.y), normalize(vNormal), vCoord.w, noise);
 }`;
 
 const CARD_FRAGMENT = `${PLANT_FRAGMENT_HEAD}${SEDGE_MASK}
@@ -267,11 +272,11 @@ void main() {
     if (head<(seed?.042:.031)) {
       if (seed && noise>1.1-head*9.0) discard;
       vec3 petals=seed?vec3(.56,.50,.39):mix(vec3(.48,.18,.006),vec3(.77,.52,.025),smoothstep(.0,.028,head));
-      o=vec4(lit(petals,normalize(vNormal),vCoord.w,noise),1.0);
+      o = lit(petals, normalize(vNormal), vCoord.w, noise);
       return;
     }
     if(offset.y>0.0 && offset.y<.44 && abs(offset.x+.095*offset.y)<.004) {
-      o=vec4(lit(vTone,normalize(vNormal),vCoord.w,noise),1.0);
+      o = lit(vTone, normalize(vNormal), vCoord.w, noise);
       return;
     }
   }
@@ -290,7 +295,7 @@ void main() {
     n = normalize(n + (tilt.x - 0.5) * right + (tilt.y - 0.5) * cross(n, right));
     ao *= 0.35 + 0.65 * tilt.b;
   }
-  o = vec4(lit(vTone * c, n, ao, noise), 1.0);
+  o = lit(vTone * c, n, ao, noise);
 }`;
 
 const BANK_GLSL = /* glsl */ `${HEADER}${CAMERA_GLSL}${NOISE_GLSL}${HEIGHT_GLSL}${PAINT_GLSL}${ROOT_GLSL}
@@ -687,7 +692,7 @@ void main() {
   gl_Position = uViewProj * vec4(fromCamera(p), 1.0);
 }`;
 
-const WOOD_FRAGMENT = `${PLANT_FRAGMENT_HEAD}
+const WOOD_FRAGMENT = `${FRAGMENT_HEAD}
 uniform sampler2DArray uBarkA;
 #ifdef LOGS
 in vec4 vDecay;

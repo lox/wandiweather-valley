@@ -218,10 +218,12 @@ export class Place {
     this.site.decks.push(...this.at(a), ...this.at(b), half);
   }
 
-  // A flat piece of roof, which no name is drawn across. It is kept in pieces of four corners.
-  roof(points) {
+  // Keep four corners per panel, repeating the last on triangles.
+  // Rain-only panels leave label occlusion and ambient sound unchanged.
+  roof(points, { rainOnly = false } = {}) {
+    const panels = rainOnly ? this.site.rainOnlyRoofs : this.site.roofs;
     const last = points.length - 1;
-    for (let i = 1; i < last; i += 2) this.site.roofs.push(...[0, i, i + 1, Math.min(i + 2, last)].flatMap((k) => this.at(points[k])));
+    for (let i = 1; i < last; i += 2) panels.push(...[0, i, i + 1, Math.min(i + 2, last)].flatMap((k) => this.at(points[k])));
   }
 
   // A block nobody can walk through, up to a height.

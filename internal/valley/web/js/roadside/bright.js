@@ -258,7 +258,7 @@ export function splitterRise(opposing, ground, [x, z]) {
 
 export function buildBright({ features, manifest, cable, post, wire, FORM, Solid, Place, skin, MATERIAL }) {
   const { at, opposing = [] } = features.roadside.bright;
-  const { ground, solids } = features.landmarks;
+  const { ground, solids, rainOnlyRoofs } = features.landmarks;
   const treeOffset = (s, d) => vergeOffset(ground, at, s, d, s < 285 ? (d < 0 ? 7.9 : 5.95) : 4.2);
   planting((s, d, h, name, crown, pollard) => {
     const t = treeOffset(s, d);
@@ -267,7 +267,7 @@ export function buildBright({ features, manifest, cable, post, wire, FORM, Solid
     if (pollard) tree.push(pollard);
     features.roadside.plants.push(tree);
   });
-  const site = { ground, signs: manifest.signs, coarse: new Solid(), fine: new Solid() };
+  const site = { ground, rainOnlyRoofs, signs: manifest.signs, coarse: new Solid(), fine: new Solid() };
   const point = (s, d, h = 0) => {
     const [x, z] = at(s, d);
     const rise = s >= 652 && s <= 692 && d < 0 ? splitterRise(opposing, ground, [x, z]) : 0;
@@ -396,12 +396,17 @@ export function buildBright({ features, manifest, cable, post, wire, FORM, Solid
   const red = skin(MATERIAL.trim, [0.34, 0.058, 0.031]);
   const brick = skin(MATERIAL.brick, [0.36, 0.128, 0.058]);
   const glass = skin(MATERIAL.glass, [0.07, 0.084, 0.075], { opening: 1, span: [2.5, 2] });
+  function roofSlab(p, from, to, look) {
+    p.box(from, to, look);
+    const [x0, , z0] = from, [x1, y, z1] = to;
+    p.roof([[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], { rainOnly: true });
+  }
   function frontage(s, width, setback, h, wall, awning, bays) {
     const p = place(s, -setback, Math.PI / 2);
     const w = width / 2;
     p.box([-w, -0.55, -5], [w, h, 0], wall);
-    p.box([-w - 0.04, h - 0.06, -5.08], [w + 0.04, h + 0.08, 0.09], steel);
-    p.box([-w, 3.28, -0.03], [w, 3.43, 1.65], awning);
+    roofSlab(p, [-w - 0.04, h - 0.06, -5.08], [w + 0.04, h + 0.08, 0.09], steel);
+    roofSlab(p, [-w, 3.28, -0.03], [w, 3.43, 1.65], awning);
     p.box([-w, 3.16, 1.58], [w, 3.42, 1.68], awning);
     for (let i = 0; i < bays; i++) {
       const x = -w + (width * (i + 0.5)) / bays,

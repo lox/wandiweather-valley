@@ -114,7 +114,6 @@ export class Viewer {
     this.ridges = new TerrainShadow(this.renderer, this.terrain.demUniforms);
     this.sky = new Sky(this.renderer, new Ephemeris(manifest.origin.lat, manifest.origin.lon));
     this.post = new Post(this.renderer);
-    this.rain = new Rain();
     await this.sky.load(manifest.files);
     this.near = new NearShadows(this.renderer, this.pixels.shadow, this.reversed);
     this.ground = new Ground(this.renderer, this.terrain, manifest);
@@ -135,8 +134,9 @@ export class Viewer {
     this.air = new Air(this.renderer, { sky: this.sky, ridges: this.ridges, near: this.near, ground: this.ground, floor, shared: clouds });
     this.bounce = new GroundLight(this.renderer, this.ground, this.ridges, this.pixels.bounce);
     const shared = { ...this.ridges.shared, ...this.near.shared, ...this.near.toLight, ...clouds, ...this.bounce.shared };
-    this.trees.materials({ ...shared, uAlbedo: this.ground.shared.uAlbedo, uCanopy: this.ground.shared.uCanopy, uNormalCore: this.ground.shared.uNormalCore, uShell: this.ground.shared.uShell });
-    const { uCanopy, uGroundA, uGroundMean, uAlbedo, uNormalCore, uPaintKind, uPaintShape, uPaintWindow } = this.ground.shared;
+    const movingShadows = { ...this.near.mob.shared, ...this.near.moving.shared };
+    const { uCanopy, uGroundA, uGroundMean, uAlbedo, uNormalCore, uPaintKind, uPaintShape, uPaintWindow, uShell } = this.ground.shared;
+    this.trees.materials({ ...shared, ...movingShadows, uAlbedo, uCanopy, uNormalCore, uShell });
     const { uLeafInk, uLeafMean, uBarkA, uBarkN, uLeafTilt } = this.trees.shared;
     this.roots = new Roots(this.trees, this.dem, { ...shared, uCanopy, uPaintKind, uPaintWindow, uBarkA, uBarkN });
     this.scene.add(this.ground.mesh({ ...shared, ...this.roots.shared }, 32), this.trees.group, this.roots.mesh, this.sky.group);
@@ -145,6 +145,7 @@ export class Viewer {
     tell(0.75);
     this.footprints = structures.footprints;
     this.roofs = structures.roofs;
+    this.rainOnlyRoofs = structures.rainOnlyRoofs;
     this.verandas = structures.verandas;
     this.decks = structures.decks;
     this.lamps = structures.lamps;
@@ -153,6 +154,7 @@ export class Viewer {
     this.built.setDate(this.time);
     this.current = new Current(structures.water, structures.tiles);
     this.habitat = new Habitat(this, map, structures.tiles, structures.paddocks);
+    this.rain = new Rain(this.habitat);
     this.wildlife = new Wildlife(this, { ...shared, ...this.near.mob.shared, uCanopy });
     this.terrain.setCreeks(structures.water);
     this.water = waterMesh(structures.water, {
@@ -165,8 +167,9 @@ export class Viewer {
     this.stones = new Stones(structures.tiles, { ...bank, uCanopy });
     this.scene.add(this.stones.group);
     this.near.scene.add(this.stones.casters);
-    this.meadow = new Meadow({ uVerge,
-      ...bank, ...this.near.mob.shared, ...this.wildlife.grazing, ...this.roots.shared, uAlbedo, uNormalCore,
+    this.meadow = new Meadow({
+      ...bank, uVerge, ...movingShadows,
+      ...this.wildlife.grazing, ...this.roots.shared, uAlbedo, uNormalCore,
       uLeafInk, uLeafMean, uBarkA, uBarkN, uLeafTilt,
     }, structures.water, this.terrain, { ...manifest.cover, map }, bankHabitat(this.dem, manifest.cover, map));
     this.scene.add(this.meadow.group);
@@ -263,7 +266,7 @@ export class Viewer {
     this.warmSun = w.warmSun ?? true;
     this.haze = w.haze;
     this.air.setWeather(w);
-    this.rain.set(w.rain);
+    this.rain.set(w.rain, w.wind);
     const still = w.speed < 0.05;
     frame.uWind.value.set(still ? 1 : w.wind[0] / w.speed, still ? 0 : w.wind[1] / w.speed, w.speed, w.gust);
     frame.uWet.value = w.wet;
@@ -305,7 +308,13 @@ export class Viewer {
     }
     const sh = frame.uSH.value;
     if (sky.clearSky) {
-      for (let n = 0; n < 9; n++) sh[n].fromArray(sky.clearSky, n * 3).multiplyScalar(sky.exposure);
+      // A scrub through dusk can put a daylight readback under the night's
+      // vastly higher exposure. Leave only the night glow until it catches
+      // up, then let the eye settle on the first frame of the new light.
+      const stale = sky.exposure > 4 * (sky.ambientView?.exposure ?? sky.exposure);
+      if (this.waitingForSky && !stale) this.post.reset = true;
+      this.waitingForSky = stale;
+      for (let n = 0; n < 9; n++) sh[n].fromArray(sky.clearSky, n * 3).multiplyScalar(stale ? 0 : sky.exposure);
       // The night sky's own faint light, evenly over the upper half, and three times
       // over: eyes used to the dark make out more of the ground than it shows.
       // Cloud hides it, but sends back the light of the towns.
@@ -365,7 +374,8 @@ export class Viewer {
   // so shadows go soft and shade fills in.
   fogLight(sh, sun, down) {
     const taken = 0.6 * (1 - Math.exp(-this.air.fogOver(this.camera.position) / Math.max(down, 0.1)));
-    for (let n = 0; n < 9; n++) sh[n].addScaledVector(sun, (VEILED[n] * 0.8 * taken * down) / 2.4435);
+    const scattered = 0.8 * taken * down * this.air.cloud.uDirect.value / 2.4435;
+    for (let n = 0; n < 9; n++) sh[n].addScaledVector(sun, VEILED[n] * scattered);
     sun.multiplyScalar(1 - taken);
   }
 
@@ -420,12 +430,30 @@ export class Viewer {
     this.selection = { eye: eye.clone(), view: viewProj, gust };
   }
 
+  updateShadows() {
+    const { camera } = this;
+    // The ground can be dark while a wing reaches sunlight at cloud base.
+    const { uDirect, uCloud } = this.air.cloud;
+    const direct = uDirect.value > 0;
+    if (direct || this.scene.children.some(mesh => mesh.visible && mesh.userData.isWing &&
+      mesh.position.y + mesh.geometry.boundingSphere.radius > uCloud.value.y)) {
+      this.near.update(camera.position, camera.getWorldDirection(vec3()), (x, z) => this.dem.at(x, z), this.clearance, frame.uSunDir.value.toArray(), (c) => {
+        this.trees.cast(c); this.roots.cast(c); this.built.cast(c); this.meadow.cast(c); this.stones.cast(c);
+      }, 4);
+    }
+    // Moving shadows still fall on the ground, where the sheet decides the beam.
+    const beam = direct && !this.sky.useMoon ? frame.uSunDir.value : null;
+    this.near.mob.update(this.wildlife, camera.position, beam);
+    this.near.moving.update(this.subject, beam, camera.position);
+  }
+
   render(dt = 1 / 60) {
     const { renderer, camera } = this;
     renderer.info.reset();
     this.frameIndex++;
     frame.uFrame.value = this.frameIndex;
     frame.uTime.value += dt;
+    this.rain.advance(dt);
     frame.uResolution.value.copy(this.size);
     this.updateCamera();
     const ridgesChanged = this.updateLight();
@@ -436,15 +464,7 @@ export class Viewer {
     this.ground.paint.update(camera.position);
     if (this.clearance < 30) this.ground.paint.readLift(camera.position.x, camera.position.z);
     this.selectScene();
-    // No surface or shaft of light samples a local shadow under solid cloud.
-    const direct = this.air.cloud.uDirect.value > 0;
-    if (direct) {
-      this.near.update(camera.position, camera.getWorldDirection(vec3()), (x, z) => this.dem.at(x, z), this.clearance, frame.uSunDir.value.toArray(), (c) => {
-        this.trees.cast(c); this.roots.cast(c); this.built.cast(c); this.meadow.cast(c); this.stones.cast(c);
-      }, 4);
-    }
-    // Clear the last pose even when the cloud cover stops the shadow pass.
-    this.near.mob.update(this.wildlife, camera.position, direct && !this.sky.useMoon ? frame.uSunDir.value : null);
+    this.updateShadows();
     this.sky.uniforms.uPixel.value = Math.max(1, this.size.y / 1080);
     renderer.setRenderTarget(this.buffer);
     renderer.autoClear = false;
@@ -457,7 +477,7 @@ export class Viewer {
       tracked: this.tracked?.visible ? this.tracked.matrixWorld : null,
       cloudDrift: this.air.cloud.uCloudDrift.value, time: this.time, dt, night: this.sky.night, dusk: this.sky.dusk,
       low: smoothstep(8, -1, this.sky.sun.altitude), murk: frame.uCloudy.value * smoothstep(25, 3, this.sky.sun.altitude),
-      overlay: this.rain.rate > 0.02 && ((into) => this.rain.draw(renderer, into, this.buffer.depthTexture, this.post.height / (2 * Math.tan((camera.fov * Math.PI) / 360)))),
+      overlay: this.rain.rate > 0.02 && ((into) => this.rain.draw(renderer, into, this.buffer.depthTexture, this)),
     });
   }
 }

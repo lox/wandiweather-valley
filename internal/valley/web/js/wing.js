@@ -1,7 +1,11 @@
 // A ram-air wing, its lines and the pilot, all in metres from the seat.
 // The pilot looks down -Z. The mesh follows the suspension lines.
+import { CLOUD_BEAM_GLSL } from './air.js';
 import { HEADER, THREE, settled, uniform, vec2, vec3, vec4 } from './gpu.js';
-import { CAMERA_GLSL, LIGHT_GLSL, pick } from './frame.js';
+import { HEIGHT_GLSL } from './dem.js';
+import { CAMERA_GLSL, LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
+import { CLOUD_SUN_GLSL, SHADOW_GLSL, SUBJECT_GLSL } from './shadows.js';
+import { ATMOSPHERE_GLSL } from './sky.js';
 import { clamp, lerp, smoothstep } from './maths.js';
 import { STEP_LENGTH } from './paraglider.js';
 import { Place, cloth, paint as trim } from './joinery.js';
@@ -171,7 +175,48 @@ function pilot(p, profile) {
   }
 }
 
-const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}
+const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}${SUBJECT_GLSL}
+#ifndef CASTING
+${ATMOSPHERE_GLSL}${CLOUD_BEAM_GLSL}${CLOUD_SUN_GLSL}
+uniform float uHighDirect;
+uniform vec3 uLightTop;
+out vec3 vLight;
+out float vBeam;
+float wingDepth(vec3 world, vec2 span) {
+  float ds = (span.y - span.x) / 9.0, depth = 0.0;
+  for (int k = 0; k < 9; k++) {
+    vec3 p = cloudPoint(world, uSunDir, span.x + (float(k) + 0.5) * ds);
+    depth += cloudAt(p, 0.0);
+  }
+  return depth * ds;
+}
+float wingSun(vec3 world) {
+  float base = uCloud.y, top = base + uCloud.z;
+  if (world.y <= base) return cloudSun(world);
+  if (!hasLowCloud()) return uHighDirect;
+  if (world.y >= top && uSunDir.y >= 0.0) return uHighDirect;
+  // Trace the same curved layer on both sides of the horizon. A low
+  // Sun can shine through the deck even when the wing is above it.
+  vec2 span = cloudSpan(world.y, uSunDir.y);
+  if (span.x < 0.0) return uHighDirect;
+  float depth = wingDepth(world, span);
+  // A descending ray can dip below the base, clear the ground and
+  // cross the deck again on the far side. Count both before scattering.
+  if (uSunDir.y < 0.0 && toShell(world.y, uSunDir.y, 0.0, false) < 0.0) {
+    float back = toShell(world.y, uSunDir.y, base, true);
+    if (back > 0.0) depth += wingDepth(world, vec2(back, toShell(world.y, uSunDir.y, top, true)));
+  }
+  float beam = uHighDirect * cloudTransmission(depth * uCloudDrift.z);
+  // At cloud base blend from the filtered sheet using its capped slope.
+  float rise = world.y - base, first = uCloud.z / 18.0;
+  if (rise < first) {
+    vec2 xz = world.xz - uSunDir.xz * (rise / max(uSunDir.y, 0.05));
+    float sheet = cloudSun(vec3(xz.x, base, xz.y));
+    beam = mix(sheet, beam, smoothstep(0.0, first, rise));
+  }
+  return beam;
+}
+#endif
 uniform mat4 modelMatrix, uFoil, uHarness;
 uniform mat3 uFoilNormal;
 uniform vec4 uLegs[2];
@@ -219,11 +264,22 @@ void main() {
   vPoint = mat3(modelMatrix) * p;
   vTint = vec4(tint.rgb * tint.rgb, tint.a * 255.0);
   vUv = uv.xy;
-  gl_Position = uViewProj * vec4(fromCamera((modelMatrix * vec4(p, 1.0)).xyz), 1.0);
+  vec3 world = vPoint + modelMatrix[3].xyz;
+#ifndef CASTING
+  // A high wing can still see the Sun after it sets in the valley.
+  vLight = uLightTop * sunTransmittance(R_GROUND + 0.001 * world.y, uSunDir.y);
+  vBeam = wingSun(world);
+#endif
+  gl_Position = subjectPosition(world);
 }`;
 
-const FRAGMENT = /* glsl */ `${HEADER}${LIGHT_GLSL}
+const FRAGMENT = /* glsl */ `${HEADER}${LIGHT_GLSL}${NOISE_GLSL}${SHADOW_GLSL}${HEIGHT_GLSL}
 in vec3 vNormal, vPoint; in vec4 vTint; in vec2 vUv;
+uniform mat4 modelMatrix;
+uniform vec3 uCamera;
+in vec3 vLight;
+in float vBeam;
+uniform float uFrame;
 uniform vec3 uCanopyColour;
 uniform float uTag, uStall;
 uniform vec3 uFolds;
@@ -239,8 +295,13 @@ void main() {
     float crease = uStall + uFolds.z + tip * smoothstep(${TIP_START}, ${TIP_END}, abs(vUv.x));
     if (fabric) n = normalize(mix(n, gl_FrontFacing ? face : -face, smoothstep(0.0, 0.6, crease)));
   }
+  // Ridge heights are relative to the terrain under each tip.
+  vec3 world = vPoint + modelMatrix[3].xyz;
+  float beam = vBeam;
+  if (beam > 0.001) beam *= ridgeSun(world.xz, world.y - demHeight(world.xz));
+  if (beam > 0.001) beam *= nearSun(world, n, distance(uCamera, world), dither(gl_FragCoord.xy, uFrame));
   float sun = dot(n, uSunDir);
-  vec3 sky = skyLight(n), direct = uSunLight * max(sun, 0.0) / PI;
+  vec3 sky = skyLight(n), direct = vLight * beam * max(sun, 0.0) / PI;
   if (fabric) {
     float span = abs(vUv.x), sweep = vUv.y - 0.97 * (1.0 - span * span);
     float edge = max(0.008, fwidth(sweep) * 0.5);
@@ -248,12 +309,25 @@ void main() {
     albedo = mix(albedo, vec3(0.95, 0.9, 0.78), smoothstep(0.06 - edge, 0.06 + edge, sweep));
     albedo = mix(albedo, vec3(0.014, 0.032, 0.064), smoothstep(0.18 - edge, 0.18 + edge, sweep));
     float seam = abs(fract(span * ${CELLS}.0) - 0.5);
-    albedo *= 1.0 - 0.21 * smoothstep(0.31, 0.5, seam);
-    sky += 0.4 * skyLight(-n);
-    direct += 0.4 * uSunLight * max(-sun, 0.0) / PI;
+    float rib = smoothstep(0.31, 0.5, seam) * (1.0 - smoothstep(0.3, 0.9, fwidth(span) * ${CELLS}.0));
+    albedo *= 1.0 - 0.16 * rib;
+    float fold = uStall + uFolds.z + (vUv.x < 0.0 ? uFolds.x : uFolds.y) * smoothstep(${TIP_START}, ${TIP_END}, span);
+    float through = 0.4 * (1.0 - 0.56 * rib) * (1.0 - 0.7 * saturate(fold));
+    sky += through * skyLight(-n);
+    direct += through * vLight * beam * max(-sun, 0.0) / PI;
   }
   // The pilot and lines move independently of the cloth.
   o = vec4(albedo * (sky + direct), fabric ? uTag : 3.0);
+}`;
+
+// Leave a quarter of the beam through both skins. The shadow filter
+// averages whole 2 by 2 cells so this pattern never shows on the field.
+const SAIL_SHADOW = /* glsl */ `${HEADER}
+in vec4 vTint;
+out vec4 o;
+void main() {
+  if (abs(vTint.a - ${MATERIAL.cloth}.0) < 0.5 && all(equal(ivec2(gl_FragCoord.xy) & 1, ivec2(0)))) discard;
+  o = vec4(1.0);
 }`;
 
 // Build the cloth and its lines from the same profile. Bake the poses
@@ -283,18 +357,24 @@ function geometry(distant) {
 
 // Only the visitor's wing is tracked in post.js. Other pilots share a
 // lighter mesh and use different canopy colours.
-export function wing(colour, shape = geometry(Boolean(colour))) {
+export function wing(colour, shape = geometry(Boolean(colour)), viewer) {
   const material = new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     uniforms: {
-      ...pick('uViewProj', 'uCamera', 'uSunDir', 'uSunLight', 'uSH'),
+      ...pick('uViewProj', 'uCamera', 'uSunDir', 'uSH', 'uFrame'),
+      uTransmittance: viewer?.sky?.uniforms?.uTransmittance, uLightTop: viewer?.air?.lightTop,
+      ...viewer?.near?.shared, ...viewer?.ridges?.shared, ...viewer?.terrain?.demUniforms,
+      ...viewer?.air?.shared, ...viewer?.air?.cloud,
       uStall: uniform(0), uFolds: uniform(vec3()),
       uFoil: uniform(new THREE.Matrix4()), uFoilNormal: uniform(new THREE.Matrix3()),
       uHarness: uniform(new THREE.Matrix4()), uLegs: uniform([vec4(), vec4()]), uBootTilt: uniform(vec2()), uBrakes: uniform(vec2()),
       uCanopyColour: uniform(colour ?? CORAL.colour), uTag: uniform(colour ? 3 : 2),
     },
   });
-  return new THREE.Mesh(shape, material);
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.userData.isWing = true;
+  mesh.userData.shadowFragment = SAIL_SHADOW;
+  return mesh;
 }
 
 // Raise the wing about the risers in an arc, from the ground behind

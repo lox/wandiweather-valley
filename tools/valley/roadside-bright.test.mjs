@@ -91,7 +91,7 @@ test('Cobden trunks clear the 1.2 m road and footpath margin used by unpackFores
   assert.ok(offset > 0 && ground(352, offset).road > 1.2);
 });
 
-test('Bright makes shop awnings and glazing behind the parking bays and keeps the bridge open', async () => {
+async function brightShops() {
   const { buildBright } = await import('../../internal/valley/web/js/roadside/bright.js');
   const { Place } = await import('../../internal/valley/web/js/joinery.js');
   const { Solid, skin, MATERIAL } = await import('../../internal/valley/web/js/solid.js');
@@ -101,10 +101,42 @@ test('Bright makes shop awnings and glazing behind the parking bays and keeps th
     spans = [],
     plants = [];
   const ground = (x) => ({ road: Math.abs(x) - 3.2, y: 300 });
-  const features = { roadside: { bright: { at }, plants }, landmarks: { solids, ground, yards: [] } };
+  const features = { roadside: { bright: { at }, plants }, landmarks: { solids, ground, yards: [], roofs: [], rainOnlyRoofs: [] } };
   const manifest = { signs: { size: [2048, 512], at: { ...brightPanels, limit: brightPanels.bFifty } } };
   const cable = (a, b) => spans.push([a, b]);
   buildBright({ features, manifest, Solid, Place, skin, MATERIAL, FORM, cable, post() {}, wire() {} });
+  const { roofs, rainOnlyRoofs } = features.landmarks;
+  return { solids, spans, plants, FORM, MATERIAL, roofs, rainOnlyRoofs };
+}
+
+test('shop roofs and awnings stop rain at the outer edge while mapped footprints alone drive sound', async () => {
+  const { Habitat } = await import('../../internal/valley/web/js/habitat.js');
+  const { Rain } = await import('../../internal/valley/web/js/rain.js');
+  const { roofs, rainOnlyRoofs } = await brightShops();
+  const viewer = {
+    roofs: [], verandas: [], footprints: [-14.3, 69, 2.5, 6.5, 0, 304.88],
+    trees: { around() {} }, current: { water: { data: [], index: [] } },
+  };
+  const mapped = new Habitat(viewer);
+  const habitat = new Habitat({ ...viewer, roofs, rainOnlyRoofs });
+  const rain = new Rain(habitat);
+  rain.set(2);
+  // Along this straight street the shop faces point east, towards the kerb.
+  for (const [z, wall, top] of [[69, -11.8, 304.88], [83, -11.3, 304.48], [133, -11.2, 305.68], [174, -12.65, 304.98], [246, -11.7, 305.38]]) {
+    const y = 301.6;
+    rain.shelter({ x: wall, y, z });
+    assert.ok(rain.hasRoof, 'missing shelter at station ' + z);
+    for (const [offset, height] of [[-1, top], [1.5, 303.43], [1.8, 0]]) {
+      const x = wall + offset;
+      const projected = rain.roofAt(x, y, z);
+      assert.ok(Math.abs(projected - height) < 0.001);
+      assert.deepEqual(habitat.sample(x, y, z), mapped.sample(x, y, z));
+    }
+  }
+});
+
+test('Bright makes shop awnings and glazing behind the parking bays and keeps the bridge open', async () => {
+  const { solids, spans, plants, FORM, MATERIAL } = await brightShops();
   assert.equal(plants.filter((p) => p.length === 6).length, 17);
   for (const [, s, h, form, , pollard] of plants) {
     if (s >= 285 && s < 495 && h > 8) {
