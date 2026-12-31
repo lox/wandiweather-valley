@@ -218,14 +218,19 @@ test('Free ride shows a wheelie and reports rolling backwards at walking speed',
   assert.ok(get('bike-mark').disabled);
 });
 
-test('the touch foot-out control stays down during a drag and releases on capture loss', () => {
-  const { get, explorer } = ride('free');
-  const button = get('bike-dab');
-  button.setPointerCapture = id => assert.equal(id, 7);
-  button.pointerdown({ pointerId: 7 });
-  assert.ok(explorer.held.has('dab'));
-  button.lostpointercapture();
-  assert.ok(!explorer.held.has('dab'));
+test('holding Hop or Lift / slide releases on capture loss and returns focus to the road', () => {
+  const { get, explorer, page } = ride('free');
+  for (const [id, key] of [['bike-dab', 'dab'], ['bike-hop', 'up']]) {
+    const button = get(id);
+    button.setPointerCapture = id => assert.equal(id, 7);
+    button.pointerdown({ pointerId: 7 });
+    page.activeElement = button;
+    get('view').focused = false;
+    assert.ok(explorer.held.has(key));
+    button.lostpointercapture();
+    assert.ok(!explorer.held.has(key));
+    assert.ok(get('view').focused);
+  }
 });
 
 test('bike cues explain climbing, loss of grip and the fall before remounting', () => {

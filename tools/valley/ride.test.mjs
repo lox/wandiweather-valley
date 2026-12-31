@@ -71,20 +71,27 @@ test('Time trial keeps the selected terrain and both gates with full Free ride s
   assert.ok(p.x < -0.1 && p.heading < -0.2 && p.race.distance > 0);
 });
 
-test('Space after Help preloads a hop without activating the focused button, and open dialogs still own Space', () => {
+test('Space belongs to a focused button, link or dialog, then preloads a hop when the canvas regains focus', () => {
   const e = visitor();
   e.startRide(trail);
   e.held.add('ahead');
   e.update(1, weather);
   e.held.clear();
-  let dialog = true, cancelled = false;
+  let cancelled = false;
+  const button = { closest: selector => selector.includes('button') };
   const space = {
     code: 'Space', preventDefault() { cancelled = true; },
-    target: { closest: selector => selector.includes('button') || (dialog && selector.includes('dialog')) },
+    target: { closest: selector => selector.includes('dialog') },
   };
   e.key(space, true);
   assert.ok(!cancelled && !e.held.has('up'));
-  dialog = false;
+  space.target = button;
+  e.key(space, true);
+  assert.ok(!cancelled && !e.held.has('up'), 'native button activation');
+  space.target = { closest: selector => selector.split(', ').includes('a') };
+  e.key(space, true);
+  assert.ok(!cancelled && !e.held.has('up'), 'focused link');
+  space.target = e.surface = {};
   e.key(space, true);
   assert.ok(cancelled && e.held.has('up'));
   e.update(0.4, weather);
@@ -94,6 +101,7 @@ test('Space after Help preloads a hop without activating the focused button, and
   assert.ok(e.rider.airborne);
   e.takeOff();
   cancelled = false;
+  space.target = button;
   e.key(space, true);
   assert.ok(!cancelled && !e.held.has('up'));
 });

@@ -216,7 +216,10 @@ export function bikePanel(explorer, onStart, page = document) {
       button.setPointerCapture(e.pointerId);
       explorer.held.add(key);
     });
-    button.addEventListener('lostpointercapture', () => explorer.held.delete(key));
+    button.addEventListener('lostpointercapture', () => {
+      explorer.held.delete(key);
+      if (page.activeElement === button) $('view').focus();
+    });
   }
   const keys = { KeyV: 'bike-camera', KeyB: 'bike-mark', KeyR: 'bike-retry', KeyP: 'bike-pause' };
   page.addEventListener('keydown', e => {

@@ -83,7 +83,7 @@ export class Explorer extends EventTarget {
     }
     // Closing Help can leave focus on its button during the sprint.
     const launch = e.code === 'Space' && this.mode === 'walk' && this.held.has('fast') && this.controls().ahead > 0;
-    if (e.code === 'Space' && !launch && !this.rider && e.target.closest?.('button, a')) return;
+    if (e.code === 'Space' && !launch && e.target.closest?.('button, a')) return;
     e.preventDefault();
     if (e.repeat) return; // A held run key must not reappear as speed bar or Fly.
     if (launch) {
