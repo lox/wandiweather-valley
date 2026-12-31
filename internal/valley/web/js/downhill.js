@@ -6,7 +6,7 @@ import { clamp, lerp, smoothstep } from './maths.js';
 import { RADIUS, WHEELBASE, crossObstacle, obstacleGrip, tyreContact } from './tyre-contact.js';
 
 const G = 9.81, MASS = 91;
-const DT = 1 / 120;
+export const DT = 1 / 120;
 const ease = rate => 1 - Math.exp(-rate * DT);
 const grip = (rough, wet) => 0.92 - 0.23 * rough - wet * (0.31 + 0.09 * rough);
 
@@ -140,7 +140,8 @@ export class Rider {
     this.fork = this.shock = 0.04;
     this.forkRate = this.shockRate = 0;
     this.airborne = this.dropping = false;
-    this.tread = this.strike = null;
+    this.tread = null;
+    this.strikes = [];
     this.load = 1;
     this.seal = 0;
     if (this.trail) {

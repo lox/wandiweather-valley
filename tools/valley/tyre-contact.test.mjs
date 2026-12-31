@@ -9,6 +9,7 @@ import { Rider } from '../../internal/valley/web/js/downhill.js';
 import { chance } from '../../internal/valley/web/js/joinery.js';
 import { mysticTrails, Trail } from '../../internal/valley/web/js/singletrack.js';
 import { trailObstacles } from '../../internal/valley/web/js/trail-obstacles.js';
+import { crossObstacle } from '../../internal/valley/web/js/tyre-contact.js';
 
 const dry = { wet: 0, wind: [0, 0] };
 const wood = { kind: 'log', x: 0, z: -4, dx: 0.7, dz: 0, radius: 0.082, height: 0.13 };
@@ -23,13 +24,11 @@ function start(pieces, speed = 8, x = 0) {
 
 function ride(p, seconds, input = {}, hz = 120) {
   const hits = [];
-  let front = 0, rear = 0, high = 0, low = 0, fork = 0, shock = 0, last;
+  let front = 0, rear = 0, high = 0, low = 0, fork = 0, shock = 0;
   for (let tick = 0; tick < Math.round(seconds * hz); tick++) {
     p.update(1 / hz, { ahead: 0, aside: 0, ...input }, dry);
-    if (p.strike && last !== p.strike) {
-      last = p.strike;
-      hits.push(last);
-    }
+    hits.push(...p.strikes);
+    p.strikes.length = 0;
     high = Math.max(high, p.pitch);
     low = Math.min(low, p.pitch);
     front = Math.max(front, p.y - 400 + 0.63 * Math.sin(p.pitch));
@@ -84,11 +83,30 @@ test('individual wheels cross even at low frame rates, with no second hit for an
   for (const hz of [15, 30, 120]) {
     const p = start(pieces, 22);
     const q = start(pieces, 22);
-    ride(p, 0.4, {}, hz);
+    const frame = ride(p, 0.4, {}, hz);
     const r = ride(q, 0.4);
+    assert.deepEqual(frame.hits, r.hits);
     assert.deepEqual(r.hits.map(h => h.rear), [false, true]);
     for (const k of ['distance', 'speed', 'fork', 'shock']) assert.equal(p[k], q[k], k);
   }
+});
+
+test('a silent ride keeps a bounded strike queue and clears it on retry and remount', () => {
+  const p = start([]);
+  for (let tick = 1; tick <= 200; tick++) {
+    p.ticks = tick;
+    p.speed = 12;
+    for (const rear of [false, true]) crossObstacle(p, null, { ...rock, id: tick, rise: 0.07 }, rear);
+  }
+  assert.ok(p.strikes.length <= 32);
+  assert.deepEqual(p.strikes.slice(-2).map(h => [h.tick, h.rear]), [[200, false], [200, true]]);
+  const mark = new Practice(p, dry, 0);
+  mark.retry();
+  assert.equal(p.strikes.length, 0);
+  crossObstacle(p, null, { ...rock, id: 201, rise: 0.07 }, false);
+  assert.equal(p.strikes.length, 1);
+  p.mount(0);
+  assert.equal(p.strikes.length, 0);
 });
 
 test('a narrow twig between successive wheel positions still reaches both tyres', () => {
@@ -132,12 +150,12 @@ test('a boulder above the front hub stops a slow approach and leaves room to bac
 
 test('a practice start partway up a log resumes with the same compression and no repeat front strike', () => {
   const p = start([wood]);
-  while (!p.strike && p.distance < 4) ride(p, 1 / 120);
-  assert.ok(p.strike && !p.strike.rear);
+  while (!p.strikes.length && p.distance < 4) p.update(1 / 120, { ahead: 0, aside: 0 }, dry);
+  assert.equal(p.strikes[0].rear, false);
   const mark = new Practice(p, dry, 0);
   const a = ride(p, 0.18);
   mark.retry();
-  assert.ok(!p.strike);
+  assert.equal(p.strikes.length, 0);
   const b = ride(p, 0.18);
   assert.equal(b.hits.length, 1);
   assert.ok(b.hits[0].rear);
@@ -148,7 +166,7 @@ test('walking and backing over a branch follow its contour silently', () => {
   const p = start([{ ...wood, z: 1.3 }], 0);
   const r = ride(p, 2.5, { ahead: -1 });
   assert.ok(r.rear > 0.12 && r.front > 0.12 && p.reverse > 1);
-  assert.ok(!p.strike && !p.crashes && !p.airborne && !p.bestAir);
+  assert.ok(!r.hits.length && !p.crashes && !p.airborne && !p.bestAir);
 });
 
 test('the Wiggles log is physical on the same line in free and guided riding', () => {

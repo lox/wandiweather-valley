@@ -28,7 +28,7 @@ export class Practice {
       speed, sideSpeed,
       started: true, finished: false, paused: false, airborne: false, recovery: 0, pending: 0,
       fall: null, pendingHit: 0, pushing: false, blocked: false, walk: 0, stride: 0, remount: 0,
-      reverse: 0, backing: 0, brakeHeld: false, strike: null,
+      reverse: 0, backing: 0, brakeHeld: false, strikes: [],
       ticks: 0, crashes: 0, airTime: 0, bestAir: 0, topSpeed: speed, retry: rider.retry + 1,
     });
     rider.race?.reset(this.distance, rider);

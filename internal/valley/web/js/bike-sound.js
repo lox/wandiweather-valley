@@ -1,4 +1,4 @@
-import { rearSpeed } from './downhill.js';
+import { DT, rearSpeed } from './downhill.js';
 import { clamp, lerp, smoothstep } from './maths.js';
 import { gain, settle, voice } from './sound-voice.js';
 
@@ -131,6 +131,7 @@ export class BikeSound {
     this.output = output;
     this.recordings = recordings;
     this.loops = new Map();
+    this.knockSources = new Set();
   }
 
   // The valley supplies the slipstream. Build the rest only on first use.
@@ -165,6 +166,23 @@ export class BikeSound {
     source.start(time, step % 4 * 0.45, 0.45);
   }
 
+  // Both wheels may have crossed the same obstacle since the last
+  // mix. Start the first knock now and keep their spacing on the audio clock.
+  playStrikes(strikes, close, wet, time) {
+    this.knocks ??= {};
+    for (const { kind, power, rear, tick } of strikes) {
+      if (power <= 0) continue;
+      const clip = this.knocks[kind] ??= { buffer: knock(this.ctx, kind) };
+      const rate = (rear ? 0.9 : 1) + 0.07 * Math.random();
+      const when = time + (tick - strikes[0].tick) * DT;
+      const v = voice(this.ctx, this.output, clip, rate, false, when);
+      v.filter.frequency.value = (kind === 'log' ? 3600 : 7400) * (1 - 0.38 * wet);
+      v.level.gain.value = (close ? 0.53 : 0.37) * Math.sqrt(power);
+      this.knockSources.add(v.source);
+      v.source.onended = () => this.knockSources.delete(v.source);
+    }
+  }
+
   update(explorer, weather) {
     const p = explorer?.rider, time = this.ctx.currentTime;
     const active = p?.started && !p.paused && !p.suspended && !p.finished;
@@ -185,7 +203,15 @@ export class BikeSound {
     if (p) this.fall = p.fall;
     // A vertical drop has wind and a landing even with both wheels still.
     const landing = active && !p.airborne && p.impact > this.impact + 0.45;
-    if (!active || p.fall || (!p.airborne && !landing && p.speed <= 0 && !p.reverse)) {
+    const riding = active && !p.fall && (p.airborne || landing || p.speed > 0 || p.reverse);
+    const continuing = riding && this.rider === p && this.retry === p.retry;
+    if (!continuing) {
+      for (const source of this.knockSources) source.stop(time);
+      this.knockSources.clear();
+      if (this.rider?.strikes) this.rider.strikes.length = 0;
+      if (p?.strikes) p.strikes.length = 0;
+    }
+    if (!riding) {
       if (!this.rider) return;
       for (const v of this.loops.values()) {
         settle(v.level.gain, 0, time, 0.025);
@@ -195,7 +221,6 @@ export class BikeSound {
       this.rider = null;
       return;
     }
-    const continuing = this.rider === p && this.retry === p.retry;
     const dt = time - this.last;
     const cadence = continuing && dt > 0 ? clamp((p.crank - this.crank) / (2 * Math.PI * dt), 0.35, 2.2) : 1;
     const close = explorer.rideView.firstPerson;
@@ -223,18 +248,10 @@ export class BikeSound {
       settle(v.source.playbackRate, rate, time, 0.051);
       settle(v.filter.frequency, hz, time, 0.04);
     }
-    // The wheels can cross a twig between mixes. Remember the last
-    // simulation tick heard so a lingering contact never repeats.
-    if (continuing && !p.airborne && p.strike?.tick > this.ticks && p.strike.power > 0) {
-      const { kind, power, rear } = p.strike;
-      this.knocks ??= {};
-      const clip = this.knocks[kind] ??= { buffer: knock(this.ctx, kind) };
-      const rate = (rear ? 0.9 : 1) + 0.07 * Math.random();
-      const v = voice(this.ctx, this.output, clip, rate, false);
-      v.filter.frequency.value = (kind === 'log' ? 3600 : 7400) * (1 - 0.38 * weather.wet);
-      v.level.gain.value = (close ? 0.53 : 0.37) * Math.sqrt(power);
+    if (p.strikes?.length) {
+      if (!p.airborne) this.playStrikes(p.strikes, close, weather.wet, time);
+      p.strikes.length = 0;
     }
-    this.ticks = p.ticks;
     // Only the rising edge matters. Unpausing on the runout mustn't
     // retrigger a landing that is already decaying in the suspension.
     const tap = (p.frontImpact ?? 0) > this.frontImpact + 0.45 && p.impact <= this.impact + 0.45;

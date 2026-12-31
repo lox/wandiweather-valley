@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BikeSound, bikeMix } from '../../internal/valley/web/js/bike-sound.js';
+import { Rider } from '../../internal/valley/web/js/downhill.js';
 
 const rider = {
   x: 0, z: 0, heading: 0, speed: 8, roughness: 0.3, pedal: 0, crank: 0,
@@ -121,7 +122,7 @@ function listen(recordings = new Map()) {
     Object.assign(explorer.rider, changes);
     mix.update(changes && explorer, weather);
   };
-  return { ctx, sources, tick, levels, filters };
+  return { ctx, sources, tick, levels, filters, explorer };
 }
 
 test('chain cadence follows the cranks at 90 RPM, independent of the audio update interval', () => {
@@ -153,13 +154,13 @@ test('sticks crack, logs knock and rocks clack once per wheel, with a deeper rea
   for (const kind of ['stick', 'log', 'rock']) {
     const count = hits().length;
     const front = { kind, tick: t + 3, power: 0.35, rear: false };
-    tick({ ticks: t + 6, strike: front });
+    tick({ ticks: t + 6, strikes: [front] });
     tick({ ticks: t + 12 });
     assert.equal(hits().length, count + 1);
     const first = hits().at(-1);
     const level = levels.at(-1).value, hz = filters.at(-1).value;
     const rear = { kind, tick: t + 13, power: 0.8, rear: true };
-    tick({ ticks: t + 18, strike: rear }, 0.05, { ...calm, wet: 1 });
+    tick({ ticks: t + 18, strikes: [rear] }, 0.05, { ...calm, wet: 1 });
     assert.equal(hits().length, count + 2);
     const second = hits().at(-1);
     assert.equal(first.buffer, second.buffer);
@@ -175,19 +176,58 @@ test('sticks crack, logs knock and rocks clack once per wheel, with a deeper rea
   assert.ok(stick.buffer.duration < rock.buffer.duration && rock.buffer.duration < log.buffer.duration);
 });
 
+test('a single slow frame over a log plays both tyres once at their actual spacing', () => {
+  const { explorer, sources, tick, ctx } = listen();
+  const log = { kind: 'log', x: 0, z: -1.07, dx: 0.7, dz: 0, radius: 0.082, height: 0.13 };
+  const ground = Object.assign(() => 400, { roughness: () => 0.2, obstacles: () => [log] });
+  const p = explorer.rider = new Rider(null, false, { x: 0, z: 0, heading: 0, ground });
+  tick({ speed: 16, started: true });
+  p.update(0.1, { ahead: 0, aside: 0 }, calm);
+  tick({}, 0.1);
+  const hits = () => sources.filter(s => !s.loop);
+  assert.equal(hits().length, 2);
+  const [front, rear] = hits();
+  assert.ok(front.playbackRate.value > rear.playbackRate.value);
+  assert.equal(front.startArgs[0], ctx.currentTime);
+  assert.ok(Math.abs(rear.startArgs[0] - front.startArgs[0] - 10 / 120) < 1e-8);
+  assert.equal(p.strikes.length, 0);
+  tick({});
+  assert.equal(hits().length, 2);
+});
+
+test('a retry, pause or dismount cancels queued knocks and drops impacts accumulated on mute', () => {
+  const front = { kind: 'log', tick: 1, power: 0.5, rear: false };
+  const rear = { ...front, tick: 11, rear: true };
+  for (const stop of [{ retry: 1 }, { paused: true }, null]) {
+    const { tick, sources, ctx, explorer } = listen();
+    tick({ ticks: 0, retry: 0 });
+    tick({ ticks: 12, strikes: [front, rear] }, 0.1);
+    const hits = () => sources.filter(s => !s.loop);
+    assert.equal(hits().length, 2);
+    explorer.rider.strikes.push({ ...front, tick: 13 });
+    tick(stop, 0.04);
+    assert.ok(hits()[1].end <= ctx.currentTime);
+    assert.equal(explorer.rider.strikes.length, 0);
+    if (!stop) explorer.rider.strikes.push({ ...front, tick: 14 });
+    tick({ ticks: 18, paused: false });
+    tick({ ticks: 24 });
+    assert.equal(hits().length, 2);
+  }
+});
+
 test('old obstacle strikes stay silent across a jump, pause or return to a practice marker', () => {
   const { tick, sources } = listen();
   const strike = tick => ({ kind: 'rock', tick, power: 0.6, rear: false });
-  tick({ ticks: 6, retry: 0, strike: strike(4) });
-  tick({ ticks: 12, airborne: true, strike: strike(8) });
+  tick({ ticks: 6, retry: 0, strikes: [strike(4)] });
+  tick({ ticks: 12, airborne: true, strikes: [strike(8)] });
   tick({ ticks: 18, airborne: false });
-  tick({ ticks: 19, paused: true, strike: strike(19) });
+  tick({ ticks: 19, paused: true, strikes: [strike(19)] });
   tick({ ticks: 25, paused: false });
   tick({ ticks: 31 });
-  tick({ ticks: 3, retry: 1, strike: strike(1) });
+  tick({ ticks: 3, retry: 1, strikes: [strike(1)] });
   tick({ ticks: 9 });
   assert.ok(sources.every(s => s.loop));
-  tick({ ticks: 15, strike: strike(12) });
+  tick({ ticks: 15, strikes: [strike(12)] });
   assert.equal(sources.filter(s => !s.loop).length, 1);
 });
 

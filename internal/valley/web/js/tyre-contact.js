@@ -84,6 +84,9 @@ export function crossObstacle(p, previous, contact, rear) {
   p.speed *= Math.exp(-weight * climb * hard * work / (speed * speed + 1.2));
   if (previous?.id !== id && speed > 0.4) {
     const power = clamp(Math.sqrt(hard * height / 0.17) * smoothstep(0, 10, speed));
-    p.strike = { kind, power, rear, tick: p.ticks };
+    // Two tyres per tick, up to 16 ticks across the 32 ms mixer
+    // interval and one 100 ms frame. Bound the backlog on mute.
+    if (p.strikes.length === 32) p.strikes.shift();
+    p.strikes.push({ kind, power, rear, tick: p.ticks });
   }
 }
