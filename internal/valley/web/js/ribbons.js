@@ -1,3 +1,5 @@
+import { ditch } from './roadside/drains.js';
+import { relief } from './roadside/cutting.js';
 // Roads, tracks and creeks as flat ribbons. They are never drawn directly: ground.js
 // paints them into the textures that colour and reshape the terrain. Runs in the worker.
 import { berm } from './singletrack.js';
@@ -248,8 +250,8 @@ export function nearLine(lines, pad, square = false) {
       if (d - half >= edge) continue;
       edge = d - half;
       best = { d, half, y: y0 + (y1 - y0) * t, surface, along: t * Math.hypot(dx, dz) };
+      best.across = (x - x0) * dz < (z - z0) * dx ? -d : d;
       if (bars) {
-        best.across = (x - x0) * dz < (z - z0) * dx ? -d : d;
         best.bend = bars[i - 1] + (bars[i] - bars[i - 1]) * t;
       }
     }
@@ -320,7 +322,10 @@ export function banks(features, yards, dem) {
     let road = Infinity;
     const lay = (r, share) => {
       const [verge, batter] = roadEdge(r.surface);
+      const land=y;
       y += (r.y - y) * share * (1 - smoothstep(r.half + verge, r.half + verge + batter, r.d));
+      y=relief(x,z,r.across,r.half,r.surface,r.y,land,y);
+      if (r.half === 3.2 && r.surface === 0) y += ditch(x, z, r.across) * share;
       road = Math.min(road, r.d - r.half);
     };
     const span = spans(x, z);

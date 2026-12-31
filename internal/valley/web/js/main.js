@@ -10,9 +10,9 @@ import { practiceWeather, STALE, Weather } from './weather.js';
 import { Timeline } from './timeline.js';
 import { Labels } from './labels.js';
 import { Quality } from './quality.js';
-import { FrameStats, WEATHER_SCENES, WeatherPreview } from './debug.js';
-import { LOW_START, PLACES, SEASONS, START, SUMMITS, TOUR, view } from './places.js';
-import { address, cameraPlace, parseAddress, placeActions } from './saved-place.js';
+import { FrameStats, requestedScene, WEATHER_SCENES, WeatherPreview } from './debug.js';
+import { LOW_START, sceneMenu, SEASONS, START, SUMMITS, TOUR, view } from './places.js';
+import { address, cameraPlace, parseAddress, placeActions, sceneURL } from './saved-place.js';
 import { ValleySound } from './sound.js';
 import { soundPanel } from './sound-panel.js';
 import { bikePanel } from './bike-panel.js';
@@ -40,16 +40,8 @@ function opens(button, dialog) {
   dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
 }
 
-function setupHelp(explorer, touch) {
-  const help = $('help');
-  for (const list of help.querySelectorAll(touch ? '[data-mouse]' : '[data-touch]')) list.hidden = true;
-  const answers = help.querySelectorAll('details');
-  for (const answer of answers) {
-    answer.addEventListener('toggle', () => {
-      if (answer.open) answer.scrollIntoView({ block: 'nearest' });
-    });
-  }
-  const tabs = [...help.querySelectorAll('[role="tab"]')];
+function setupTabs(dialog) {
+  const tabs = [...dialog.querySelectorAll('[role="tab"]')];
   const select = (tab) => {
     for (const t of tabs) {
       const active = t === tab;
@@ -70,6 +62,20 @@ function setupHelp(explorer, touch) {
       select(tabs[(next + tabs.length) % tabs.length]);
     });
   }
+  // Opening a section at the bottom of a tab should reveal its contents.
+  for (const section of dialog.querySelectorAll('details')) {
+    section.addEventListener('toggle', () => {
+      if (dialog.open && section.open) section.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  return select;
+}
+
+function setupHelp(explorer, touch) {
+  const help = $('help');
+  for (const list of help.querySelectorAll(touch ? '[data-mouse]' : '[data-touch]')) list.hidden = true;
+  const answers = help.querySelectorAll('details');
+  const select = setupTabs(help);
   opens($('open-help'), help);
   $('open-help').addEventListener('click', () => {
     for (const answer of answers) answer.open = false;
@@ -77,10 +83,26 @@ function setupHelp(explorer, touch) {
   });
 }
 
-function choices(list, items, choose) {
+function choices(list, items, choose, thumbnails) {
   list.append(...items.map((item) => {
     const button = document.createElement('button');
-    button.append(item.name, Object.assign(document.createElement('small'), { textContent: item.about ?? '' }));
+    button.value = item.id;
+    const image = new Image();
+    image.alt = '';
+    image.loading = 'lazy';
+    image.src = thumbnails[item.id + '.webp'];
+    button.append(image);
+    const label = document.createElement('span');
+    const detail = document.createElement('small');
+    detail.textContent = item.about ?? item.place ?? '';
+    if (item.time) {
+      const time = document.createElement('time');
+      time.dateTime = item.time;
+      time.textContent = clock.format(Date.parse(item.time));
+      detail.append(time);
+    }
+    label.append(item.name, detail);
+    button.append(label);
     button.addEventListener('click', () => {
       list.closest('dialog').close();
       choose(item);
@@ -91,15 +113,15 @@ function choices(list, items, choose) {
   }));
 }
 
-function secretPlace(current, visit) {
+function secretPlace(preview, current, visit) {
   const save = $('save-place'), remove = $('remove-place'), go = $('visit-place');
   const status = $('secret-status');
-  const act = placeActions({ dialog: $('places'), save, remove, go, status }, current, visit);
+  const act = placeActions({ dialog: $('places'), save, remove, go, status, preview }, current, visit);
   $('open-places').addEventListener('click', () => act());
   for (const button of [save, remove, go]) button.addEventListener('click', () => act(button));
 }
 
-function debugPanel(viewer, enabled, onHide) {
+function debugPanel(viewer, enabled) {
   const fps = $('fps');
   fps.hidden = !enabled;
   let stats;
@@ -114,7 +136,6 @@ function debugPanel(viewer, enabled, onHide) {
   addEventListener('keydown', (e) => {
     if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog[open]')) return;
     fps.hidden = !fps.hidden;
-    if (fps.hidden) onHide();
     reset();
   });
   return (now, dt) => {
@@ -224,7 +245,6 @@ async function boot() {
     $('practice-time').classList.remove('flare');
     $('play').hidden = $('clock').hidden = $('strip').parentElement.hidden = on;
     $('live').hidden = on || timeline.at == null;
-    $('open-seasons').disabled = on || Boolean(preview.scene);
     viewer.setSeason(practice?.time ?? timeline.date(timeline.time));
     viewer.post.reset = true;
     practiceControls();
@@ -323,7 +343,7 @@ async function boot() {
     else if ([temp, label, speed].every((v) => v == null)) source = live ? 'No live weather just now, so this is a fair day' : 'No weather on record for this time';
     else if (live) source = `Forecast. The station ${weather.last > 0 ? `went quiet at ${clock.format(weather.last)}` : 'has been quiet all day'}`;
     if (practice) source = practice.name + ' · 2 pm · Simulated weather';
-    else if (timeline.shift) source += `, under the Sun of ${season.about.split(',')[0]}`;
+    else if (timeline.shift) source += `, under the Sun of ${season.about}`;
     say($('source').lastChild, source);
     $('source').classList.toggle('live', Boolean(now) && !timeline.shift);
   };
@@ -423,14 +443,6 @@ async function boot() {
     }
   });
   addEventListener('blur', () => vario.silence());
-  $('tour').addEventListener('click', () => {
-    if (explorer.stops) return explorer.leave();
-    if (explorer.pilot || explorer.rider) explorer.takeOff();
-    const state = show();
-    explorer.tour(TOUR.filter((p) => !clouded(p, state)).map(view));
-    press($('tour'), true);
-  });
-  explorer.addEventListener('leave', () => press($('tour'), false));
   explorer.addEventListener('stick', ({ detail }) => {
     const stick = $('stick');
     stick.hidden = !detail;
@@ -440,7 +452,7 @@ async function boot() {
     stick.firstChild.style.transform = `translate(${32 * (detail.dx ?? 0)}px, ${32 * (detail.dy ?? 0)}px)`;
   });
 
-  // Places, seasons, names, help and detail.
+  // Saved camera, seasons, names, help and detail.
   let arrival = linked;
   // Reopen a saved airborne view hovering, with no controls held.
   const current = () => cameraPlace(viewer, explorer.pilot || explorer.rider ? 'fly' : explorer.mode, arrival);
@@ -449,26 +461,7 @@ async function boot() {
     const hash = address(place);
     if (hash !== location.hash) history.replaceState(null, '', hash);
   };
-  secretPlace(current, (place) => {
-    if (!preview.scene) arrival = place;
-    explorer.jump(place.view, place.mode);
-    remember(place);
-    canvas.focus();
-  });
-  opens($('open-places'), $('places'));
-  choices($('place-list'), PLACES, (p) => {
-    explorer.leave();
-    explorer.goTo(view(p));
-    canvas.focus();
-  });
-  let season = SEASONS[0];
-  opens($('open-seasons'), $('seasons'));
-  choices($('season-list'), SEASONS, (s) => {
-    season = s;
-    press($('open-seasons'), Boolean(s.day));
-    timeline.setSeason(s.day);
-    viewer.setSeason(timeline.date(timeline.time));
-  });
+  let season = null;
   $('names').addEventListener('click', () => {
     labels.shown = !labels.shown;
     press($('names'), labels.shown);
@@ -502,26 +495,22 @@ async function boot() {
   quality.start();
   detail();
 
-  // Test scenes temporarily replace the time strip. The real weather keeps
+  // Previews temporarily replace the time strip. The real weather keeps
   // refreshing, but neither it nor the clock can change the comparison.
   const effect = () => {
     press($('weather-effect'), preview.enabled);
     say($('weather-effect'), `${preview.scene.name} · ${preview.enabled ? 'On' : 'Off'}`);
   };
-  const testing = (active) => {
+  const testing = (active, returnHash = '') => {
     $('timeline').hidden = active;
     $('weather-controls').hidden = !active;
-    $('open-seasons').disabled = active;
-    const url = new URL(location.href);
-    if (active) url.searchParams.set('debug', preview.scene.id);
-    else if (params.has('debug')) url.searchParams.set('debug', '');
-    else url.searchParams.delete('debug');
-    history.replaceState(null, '', url);
+    history.replaceState(null, '', sceneURL(location.href, preview.scene?.id, returnHash));
     canvas.focus();
   };
   const startPreview = (scene) => {
+    setPractice(null);
     if (explorer.pilot || explorer.rider) explorer.takeOff();
-    preview.start(scene);
+    preview.start(scene, arrival);
     testing(true);
     effect();
     say($('temp'), '');
@@ -530,20 +519,92 @@ async function boot() {
     $('source').classList.remove('live');
     say($('source').lastChild, `Simulated · ${clock.format(viewer.time)}`);
   };
-  const exitPreview = () => {
+  const resumeTimeline = (options) => {
+    // A landing debrief can remain active when visiting another spot on foot.
+    setPractice(null);
     if (!preview.scene) return;
-    preview.stop();
-    testing(false);
+    const place = preview.stop(options);
+    testing(false, address(place));
     const state = show();
     viewer.setSeason(viewer.time);
     report(state);
   };
-  opens($('open-weather'), $('weather-tests'));
-  choices($('weather-list'), WEATHER_SCENES.map((scene) => ({ ...scene, about: `${scene.place} · ${clock.format(Date.parse(scene.time))}` })), startPreview);
+
+  const tour = $('tour');
+  tour.addEventListener('click', () => {
+    if (explorer.stops) return explorer.leave();
+    resumeTimeline({ keepPosition: true });
+    if (explorer.pilot || explorer.rider) explorer.takeOff();
+    const state = show();
+    explorer.tour(TOUR.filter((p) => !clouded(p, state)).map(view));
+    press(tour, true);
+  });
+  explorer.addEventListener('leave', () => press(tour, false));
+  tour.disabled = false;
+
+  // Both the Glide button and a running launch can leave a preview.
+  explorer.addEventListener('mode', () => {
+    if (explorer.mode === 'glide' && preview.scene) resumeTimeline();
+  });
+
+  const scenes = $('places');
+  const select = setupTabs(scenes);
+  opens($('open-places'), scenes);
+  const today = $('season-today');
+  $('open-places').addEventListener('click', () => {
+    // Keep foliage and light on the same date while a scene or practice fixes the weather.
+    $('season-options').disabled = Boolean(preview.scene || fixedWeather());
+    say($('season-hint'), preview.scene ? 'Exit the preview to change seasons.'
+      : landing ? 'Leave landing practice to change seasons.'
+      : explorer.rider?.practice ? 'End bike practice to change seasons.'
+      : explorer.rider?.sky ? 'Choose Valley weather in Game modes to change seasons.'
+      : practice ? 'Choose Valley weather to change seasons.'
+      : 'Change the foliage and sunlight while keeping your view and weather.');
+    press(today, !season);
+    for (const button of $('season-list').querySelectorAll('button')) press(button, button.value === season?.id);
+    scenes.querySelector('[aria-selected="true"]').focus();
+  });
+  const chooseSeason = (s) => {
+    season = s;
+    timeline.setSeason(s?.day);
+    viewer.setSeason(timeline.date(timeline.time));
+    canvas.focus();
+  };
+  today.addEventListener('click', () => {
+    scenes.close();
+    chooseSeason(null);
+  });
+  choices($('season-list'), SEASONS, chooseSeason, manifest.scenes);
+  secretPlace(preview, current, (place) => {
+    resumeTimeline();
+    arrival = place;
+    explorer.jump(place.view, place.mode);
+    remember(place);
+    canvas.focus();
+  });
+  const visit = (place) => {
+    resumeTimeline({ keepPosition: true });
+    explorer.leave();
+    explorer.goTo(view(place));
+    canvas.focus();
+  };
+  const debug = params.has('debug');
+  const menu = sceneMenu(WEATHER_SCENES, debug);
+  $('habitats').open = debug;
+  $('more-landmarks').hidden = !menu.moreLandmarks.length;
+  $('more-views').hidden = !menu.moreViews.length;
+  $('place-list').classList.toggle('gallery', !debug);
+  $('animal-list').classList.toggle('gallery', !debug);
+  choices($('place-list'), menu.landmarks, visit, manifest.scenes);
+  choices($('more-place-list'), menu.moreLandmarks, visit, manifest.scenes);
+  choices($('view-list'), menu.views, visit, manifest.scenes);
+  choices($('more-view-list'), menu.moreViews, visit, manifest.scenes);
+  choices($('habitat-list'), menu.habitats, visit, manifest.scenes);
+  choices($('animal-list'), menu.animals, startPreview, manifest.scenes);
+  choices($('weather-list'), menu.weather, startPreview, manifest.scenes);
+
   $('weather-effect').addEventListener('click', () => { preview.toggle(); effect(); });
   $('weather-reset').addEventListener('click', () => preview.resetView());
-  $('weather-exit').addEventListener('click', exitPreview);
-  const draw = debugPanel(viewer, params.has('debug'), exitPreview);
   const bike = bikePanel(explorer, conditions => {
     const p = explorer.rider;
     if (conditions !== 'valley') {
@@ -553,10 +614,16 @@ async function boot() {
     viewer.setSeason(p.sky?.time ?? timeline.date(timeline.time));
     bike.update(show());
   });
-  $('bike').addEventListener('click', exitPreview, { capture: true });
-  const requested = WEATHER_SCENES.find((scene) => scene.id === params.get('debug'));
-  if (requested) startPreview(requested);
-  else if (params.has('bike')) {
+  $('bike').addEventListener('click', () => {
+    if (preview.scene) resumeTimeline({ keepPosition: true });
+  }, { capture: true });
+  $('weather-exit').addEventListener('click', () => resumeTimeline());
+  const draw = debugPanel(viewer, debug);
+  const requested = requestedScene(params);
+  if (requested) {
+    select($(requested.animal ? 'animals-tab' : 'weather-tab'));
+    startPreview(requested);
+  } else if (params.has('bike')) {
     const url = new URL(location.href);
     url.searchParams.delete('bike');
     history.replaceState(null, '', url);

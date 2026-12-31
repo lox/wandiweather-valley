@@ -1,3 +1,12 @@
+import { FORM } from './forest.js';
+import { Place } from './joinery.js';
+import { buildBright, brightFence } from './roadside/bright.js';
+import { buildAvenue } from './roadside/avenue.js';
+import { buildVillage } from './roadside/village.js';
+import { buildSouth } from './roadside/south.js';
+import { buildFences } from './roadside/fences.js';
+import { buildNets } from './roadside/nets.js';
+import { buildCutting } from './roadside/cutting-site.js';
 // Houses, sheds, bridges, fences, power lines and water as geometry. Where they
 // stand and how big they are is surveyed; roof shapes, cladding, verandas and
 // fence styles are typical ones picked to suit. Runs in the worker.
@@ -34,7 +43,7 @@ function roofColour(brightness, r) {
 }
 
 // One rectangular wing: walls from the ground up, a gable or hipped roof with eaves.
-function wing(m, { cx, cz, angle, a, b, floor, low, eaves, pitch, hip, over, wall, roof, walls }) {
+function wing(m, { cx, cz, angle, a, b, floor, low, eaves, pitch, hip, over, wall, roof, walls }, rainOnlyRoofs) {
   const d = [Math.cos(angle), 0, -Math.sin(angle)];
   const e = [-Math.sin(angle), 0, -Math.cos(angle)];
   const P = (s, t, y) => [cx + d[0] * s + e[0] * t, y, cz + d[2] * s + e[2] * t];
@@ -61,17 +70,23 @@ function wing(m, { cx, cz, angle, a, b, floor, low, eaves, pitch, hip, over, wal
   const lift = 0.03;
   const ridge = hip ? Math.max(0, a - b) : a + over * 0.7;
   const edge = hip ? a + over : ridge;
+  // Rain hits the same sheet as the renderer. Repeat the last corner
+  // of a triangular hip to match the landmark roof format.
+  const panel = (points, normal, uv) => {
+    m.face(points, normal, uv, roof);
+    rainOnlyRoofs.push(...points[0], ...points[1], ...points[2], ...(points[3] ?? points[2]));
+  };
   for (const s of [1, -1]) {
     const n = [e[0] * s * sin, cos, e[2] * s * sin];
-    m.face([P(-edge, s * (b + over), eaves - drop + lift), P(edge, s * (b + over), eaves - drop + lift), P(ridge, 0, top), P(-ridge, 0, top)], n, [[-edge, slope], [edge, slope], [ridge, 0], [-ridge, 0]], roof);
-    // Gutter along the eave.
     const y = eaves - drop + lift;
     const o = s * (b + over);
+    panel([P(-edge, o, y), P(edge, o, y), P(ridge, 0, top), P(-ridge, 0, top)], n, [[-edge, slope], [edge, slope], [ridge, 0], [-ridge, 0]]);
+    // Gutter along the eave.
     m.face([P(-edge, o, y - 0.16), P(edge, o, y - 0.16), P(edge, o, y), P(-edge, o, y)], [e[0] * s, 0, e[2] * s], [[0, 0], [2 * edge, 0], [2 * edge, 0.16], [0, 0.16]], TRIM, 0.9);
     if (hip) {
       const q = [d[0] * s * sin, cos, d[2] * s * sin];
       const w = b + over;
-      m.face([P(s * edge, -w, y), P(s * edge, w, y), P(s * ridge, 0, top)], q, [[-w, slope], [w, slope], [0, 0]], roof);
+      panel([P(s * edge, -w, y), P(s * edge, w, y), P(s * ridge, 0, top)], q, [[-w, slope], [w, slope], [0, 0]]);
       m.face([P(s * edge, -w, y - 0.16), P(s * edge, w, y - 0.16), P(s * edge, w, y), P(s * edge, -w, y)], [d[0] * s, 0, d[2] * s], [[0, 0], [2 * w, 0], [2 * w, 0.16], [0, 0.16]], TRIM, 0.9);
     } else {
       for (const t of [1, -1]) { // barge boards up each gable
@@ -120,7 +135,7 @@ function tank(m, x, z, y, r, h) {
   for (let i = 0; i < n; i++) m.face([lid[i], lid[(i + 1) % n], [x, y + h + 0.25, z]], [0, 1, 0], [[0, 0], [0, 0.4], [r, 0.2]], s);
 }
 
-function building(m, b, dem, name, footprints, verandas) {
+function building(m, b, dem, name, footprints, verandas, rainOnlyRoofs) {
   const rects = b.r.map((r) => {
     let [x, y, w, h, angle] = [r[0] / 10, r[1] / 10, r[2] / 10, r[3] / 10, r[4]];
     if (h > w) [w, h, angle] = [h, w, angle + Math.PI / 2];
@@ -165,7 +180,7 @@ function building(m, b, dem, name, footprints, verandas) {
     if (shed) walls[area > 34 ? (r.b * 2 > 3.4 ? 2 : front) : front] = area > 20 && i === 0 ? OPENING.roller : 0;
     else if (i === 0) walls[front] = trade && !church && area < 1500 && !pub ? OPENING.shop : OPENING.door;
     const drop = i ? Math.min(0.35, 0.12 * i) : 0; // lesser wings tuck in under the main roof
-    const p = wing(m, { ...r, floor, low, eaves: eaves - drop, pitch: r.b > 7.5 ? Math.min(pitch, 0.3) : pitch, hip: hipped && r.a / r.b < 2.6 + i, over, wall, roof, walls });
+    const p = wing(m, { ...r, floor, low, eaves: eaves - drop, pitch: r.b > 7.5 ? Math.min(pitch, 0.3) : pitch, hip: hipped && r.a / r.b < 2.6 + i, over, wall, roof, walls }, rainOnlyRoofs);
     footprints.push(r.cx, r.cz, r.a, r.b, r.angle, p.top);
     if (i) return;
     const side = front === 0 ? 1 : -1;
@@ -254,7 +269,7 @@ function run(line, step, dem, each) {
   }
 }
 
-export function buildStructures(features, dem) {
+export function buildStructures(features, dem, manifest) {
   const blocks = new Map();
   const block = (x, z) => {
     const key = `${Math.floor(x / BLOCK)},${Math.floor(z / BLOCK)}`;
@@ -274,15 +289,28 @@ export function buildStructures(features, dem) {
     for (let i = 0; i < n; i++) cables.push(...at(i / n), ...at((i + 1) / n), width);
   };
 
-  const { made, solids, footprints, roofs, decks, stones, lamps, ground: bank } = features.landmarks;
-  // Keep rain shelter beyond the walls separate from the landmark label occluders.
+  const { made, solids, footprints, roofs, rainOnlyRoofs = [], decks, stones, lamps, ground: bank } = features.landmarks;
+  // Only landmark roof faces need individual label occlusion checks.
   const verandas = [];
   for (const s of stones) tile(s[0], s[2]).stones.push(...s);
-  for (const b of features.buildings) if (!made.has(b)) building(block(b.r[0][0] / 10, -b.r[0][1] / 10), b, dem, b.n >= 0 ? features.names[b.n] : '', footprints, verandas);
+  for (const b of features.buildings) if (!made.has(b)) building(block(b.r[0][0] / 10, -b.r[0][1] / 10), b, dem, b.n >= 0 ? features.names[b.n] : '', footprints, verandas, rainOnlyRoofs);
 
   // Property boundaries. Out of town they are post and wire; in it, a mix.
   const post = (p, kind, h) => tile(p[0], p[2]).posts.push(p[0], p[1], p[2], kind + Math.min(0.99, h / 10));
   const wire = (a, b, kind) => tile(a[0], a[2]).wires.push(...a, ...b, kind);
+
+  let overlaps = () => false;
+  if (features.roadside) {
+    const context = { features, manifest, cable, post, wire, FORM, Solid, Place, skin, MATERIAL };
+    buildBright(context);
+    buildAvenue(context);
+    buildVillage(context);
+    buildSouth(context);
+    buildCutting(features, manifest, cable, post);
+    buildNets({ features, bank, solids, Solid, skin, MATERIAL, orchardRows, APPLE_ROW });
+    const boundary = buildFences({ runs: features.roadside.runs, bank, solids, wire, post, Solid, skin, MATERIAL });
+    overlaps = (p, last) => brightFence(features.roadside.bright.streets, p) || boundary(p, last);
+  }
   features.fences.forEach((f, id) => {
     const line = worldLine(f.p);
     const style = random(id * 31 + 7)();
@@ -290,7 +318,7 @@ export function buildStructures(features, dem) {
       const colour = [0.21 + 0.1 * style, 0.18 + 0.08 * style, 0.145 + 0.05 * style];
       let along = 0;
       run(line, 2.4, dem, (p, last) => {
-        if (!last || bank((p[0] + last[0]) / 2, (p[2] + last[2]) / 2).yard) return;
+        if (!last || overlaps(p, last) || bank((p[0] + last[0]) / 2, (p[2] + last[2]) / 2).yard) return;
         const l = Math.hypot(p[0] - last[0], p[2] - last[2]);
         const n = [(p[2] - last[2]) / l, 0, -(p[0] - last[0]) / l];
         const s = skin(MATERIAL.palings, colour, { span: [l, 1.55] });
@@ -302,14 +330,19 @@ export function buildStructures(features, dem) {
     let from = null;
     run(line, 4, dem, (p, last, i, corner) => {
       const { y, off, half, yard } = bank(p[0], p[2]);
-      if (yard || (off < 0.8 && half >= 1.5)) {
+      if (overlaps(p, last) || yard || (off < 0.8 && half >= 1.5)) {
         from = null;
         return;
       }
       p[1] = y;
       const wood = corner || i % 4 === 0;
       post(p, wood ? 0 : 1, wood ? 1.25 : 1.15);
-      if (from && (i % 2 === 0 || corner)) wire(from, p, 0);
+      if (from && (i % 2 === 0 || corner)) {
+        // Wire spans can be wider than an entrance. Test between posts as
+        // well, otherwise a cleared drive can have wire across its mouth.
+        const clear = t => bank(from[0] + t * (p[0] - from[0]), from[2] + t * (p[2] - from[2])).yard?.clear;
+        if (!clear(0.25) && !clear(0.5) && !clear(0.75)) wire(from, p, 0);
+      }
       if (!from || i % 2 === 0 || corner) from = p;
     });
   });
@@ -432,6 +465,12 @@ export function buildStructures(features, dem) {
       for (const s of [1, -1]) {
         const x = line[2 * i] + side[2 * i] * (r.w / 20 + 1.7) * s;
         const z = line[2 * i + 1] + side[2 * i + 1] * (r.w / 20 + 1.7) * s;
+
+        if (features.roadside) {
+          const name = features.names[r.n];
+          if ((name === 'Morses Creek Road' && z < -2430) || (name === 'Coronation Avenue' && z < -4290)) continue;
+          if (name === 'Cobden Street' || name === 'Wills Street' || name === 'Deacon Avenue') continue;
+        }
         post([x, bank(x, z).y, z], 3, 1.0);
       }
     }
@@ -468,6 +507,7 @@ export function buildStructures(features, dem) {
     water: buildWater(features),
     footprints: new Float32Array(footprints),
     roofs: new Float32Array(roofs),
+    rainOnlyRoofs: new Float32Array(rainOnlyRoofs),
     verandas: new Float32Array(verandas),
     decks: new Float32Array([...decks, ...spans.decks]),
     lamps,

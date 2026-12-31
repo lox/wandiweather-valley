@@ -4,7 +4,7 @@
 import { gunzip } from './decode.js';
 import { APPLE_ROW, nearLine, orchardRows, worldLine } from './ribbons.js';
 
-export const FORM = { dryGum: 0, tallGum: 1, openGum: 2, pine: 3, broadleaf: 4, poplar: 5, cypress: 6, shrub: 7, apple: 8, nut: 9, youngPine: 10, snowGum: 11, wattle: 12, willow: 13 };
+export const FORM = { dryGum: 0, tallGum: 1, openGum: 2, pine: 3, broadleaf: 4, poplar: 5, cypress: 6, shrub: 7, apple: 8, nut: 9, youngPine: 10, snowGum: 11, wattle: 12, willow: 13, avenue: 14, purpleLeaf: 15 };
 export const WOOD = 0.8; // metres: tree meshes store the radius of a limb as a share of this
 export const CLUSTER = 11; // added to a spray's texture layer for many small copies of it massed together
 
@@ -55,7 +55,8 @@ function orchardTrees(orchards, tiles) {
         if (h % 23 === 0) continue; // a few always die
         const key = `${Math.floor((x + 5120) / 256)},${Math.floor((z + 7680) / 256)}`;
         if (!tiles.has(key)) tiles.set(key, []);
-        tiles.get(key).push([x, z, k.height * (0.88 + 0.24 * ((h >> 5) / 2048)), k.form, k.ratio]);
+        const { height, ratio } = o.crownAt?.(x, z) ?? k;
+        tiles.get(key).push([x, z, height * (0.88 + 0.24 * ((h >> 5) / 2048)), k.form, ratio]);
       }
     }
   }
@@ -208,6 +209,22 @@ export async function unpackForest({ manifest, features, cover, from }, part) {
   ], 1.2);
   const decks = nearLine(features.bridges.map((b) => [worldLine(b.p), b.w / 20]), 4);
   const blocked = plantingObstacles(features);
+
+  const { plants: vergeTrees, replaces } = features.roadside ?? { plants: [], replaces: () => false };
+  const trunks = [];
+  const majorHeight = 8;
+  for (const [x, z, height, form, ratio, pollard] of vergeTrees) {
+    const { road, yard, off, half } = ground(x, z);
+    if (road < 0.85 || yard || made(x, z) || decks(x, z) || (half >= 1.5 && off < 1)) continue;
+    const key = `${Math.floor((x + 5120) / 256)},${Math.floor((z + 7680) / 256)}`;
+    if (!planted.has(key)) planted.set(key, []);
+    planted.get(key).push([x, z, height, form, ratio, true, false, pollard]);
+    if (height >= majorHeight) trunks.push([[x, z, x, z], 2]);
+  }
+  // At the edge of a mapped opening the older aerial crown can be
+  // displaced from its trunk. Match only tall trees that survived road
+  // and yard clearance. Keep saplings, landmarks and entire orchard rows.
+  const atTrunk = nearLine(trunks, 0);
   const gums = creekGums(features, cover, made, decks, blocked);
   const taken = new Uint8Array(512 * 512);
   const clearEdge = (x, z) => {
@@ -259,11 +276,15 @@ export async function unpackForest({ manifest, features, cover, from }, part) {
     const tall = new Uint32Array(16); // how many of each tile's trees show from afar
     let i = 0;
     let o = 0;
+    let pollards;
     const put = (x, z, h4, form, ratio, low, kept, surveyKind) => {
       const px = Math.min(65535, Math.max(0, Math.round((x - PACK.x0) * PACK.xs)));
       const pz = Math.min(65535, Math.max(0, Math.round((z - PACK.z0) * PACK.zs)));
       const wx = px / PACK.xs + PACK.x0;
+
       const wz = pz / PACK.zs + PACK.z0;
+      if ((low || surveyKind !== undefined) && replaces(wx, wz)) return;
+      if (surveyKind !== undefined && h4 >= 4 * majorHeight && atTrunk(wx, wz)) return;
       const { y, off, half, yard, trail } = ground(wx, wz);
       if (trail != null && trail < (h4 < 32 ? 1.5 : 0.85)) return;
       if (off < 0.5 && half >= 1.5) return;
@@ -316,12 +337,18 @@ export async function unpackForest({ manifest, features, cover, from }, part) {
         }
       }
       // Edge plants show from a distance but stay out of the canopy height map.
-      for (const [x, z, h, form, ratio, kept, low] of extra[t]) put(x, z, Math.round(h * 4), form, ratio, low, kept);
+      // Only the close meshes need the direction of a pruned limb. Keep
+      // the four-word record and its distant picture unchanged.
+      for (const [x, z, h, form, ratio, kept, low, pollard] of extra[t]) {
+        const index = o;
+        put(x, z, Math.round(h * 4), form, ratio, low, kept);
+        if (pollard && o > index) (pollards ??= {})[index] = pollard;
+      }
       tall[t] = o - starts[t];
       for (const plant of hidden) put(...plant);
     }
     starts[16] = o;
     const last = k === blocks.length - 1;
-    part({ x0, z0, data: data.slice(0, o * 4), starts, tall, raster: k === 8 || k === 40 || last ? raster.slice() : null });
+    part({ x0, z0, data: data.slice(0, o * 4), starts, tall, pollards, raster: k === 8 || k === 40 || last ? raster.slice() : null });
   }
 }

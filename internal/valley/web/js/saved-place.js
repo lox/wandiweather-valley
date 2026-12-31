@@ -4,11 +4,12 @@ const KEY = 'valley-secret-place';
 const DEG = 180 / Math.PI;
 
 export function cameraPlace(viewer, mode, arrival) {
-  const { x, z } = viewer.camera.position;
+  const { x, y, z } = viewer.camera.position;
   // On foot the camera settles on the painted ground after a jump. Keep
   // the linked height until we move to avoid drift on save and reload.
   const settled = mode === 'walk' && arrival?.mode === mode && arrival.view[0] === x && arrival.view[1] === z;
-  const height = settled ? arrival.view[2] : viewer.clearance;
+  // Leaving chase view moves the camera before the next render updates clearance.
+  const height = settled ? arrival.view[2] : Math.max(0, y - viewer.dem.at(x, z));
   const bearing = (((viewer.yaw * DEG) % 360) + 360) % 360;
   return { view: [x, z, height, bearing, viewer.pitch * DEG], mode };
 }
@@ -19,6 +20,21 @@ export function address({ view, mode }) {
   // Only a low hovering view needs to override the old walking default.
   if (mode === 'fly' && fields[2] <= 4) fields.push('fly');
   return '#' + fields.join(',');
+}
+
+// A copied preview link should identify only the scene. Keep the previous
+// camera (possibly a secret place) in memory until the visitor exits.
+export function sceneURL(href, id, returnHash) {
+  const url = new URL(href);
+  const params = url.searchParams;
+  if (id) params.delete('paraglide'); // The preview supersedes a one-shot flight.
+  if (params.has('debug')) {
+    params.set('debug', id ?? '');
+    params.delete('scene');
+  } else if (id) params.set('scene', id);
+  else params.delete('scene');
+  url.hash = id ? '' : returnHash;
+  return url;
 }
 
 export function parseAddress(hash) {
@@ -109,14 +125,15 @@ function transaction(db, edit) {
 export const readPlace = db => transaction(db);
 export const storePlace = (db, place, shown = null) => transaction(db, { place, shown });
 
-// Opening Places (no button) always starts a fresh session. A delayed read
+// Opening Scenes (no button) always starts a fresh session. A delayed read
 // from an earlier opening must never move the camera or change this dialog.
-export function placeActions({ dialog, save, remove, go, status }, current, visit, connect = openPlaces) {
+export function placeActions({ dialog, save, remove, go, status, preview }, current, visit, connect = openPlaces) {
   let saved, session = 0;
   const show = (place, changed = false) => {
     saved = place;
     go.hidden = remove.hidden = !saved;
-    save.textContent = saved ? 'Replace' : 'Save this view';
+    if (preview?.scene) save.textContent = saved ? 'Replace position' : 'Save position';
+    else save.textContent = saved ? 'Replace' : 'Save this view';
     status.textContent = changed ? 'Place changed in another tab' : saved ? 'Saved in this browser' : 'Only in this browser';
   };
   return async (button) => {
@@ -140,7 +157,7 @@ export function placeActions({ dialog, save, remove, go, status }, current, visi
         visit(place);
         return;
       }
-      if (saved && !confirm(button === save ? 'Replace your secret place with this view?' : 'Remove your secret place from this browser?')) return;
+      if (saved && !confirm(button === save ? 'Replace your secret place with this position?' : 'Remove your secret place from this browser?')) return;
       const written = await storePlace(db, next, saved);
       const latest = written ? next : await readPlace(db);
       if (active()) show(latest, !written);

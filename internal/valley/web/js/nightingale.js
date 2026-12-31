@@ -81,7 +81,8 @@ export function shop(at) {
   for (const x of spread(-15.9, 4.26, 8)) p.small.box([x - 0.83, -0.03, 0], [x + 0.83, 0.09, 0.14], paint(0.045, 0.06, 0.09));
   for (const [x, z] of [[17.5, -0.75], [17.55, -2.05]]) crate(p.on(x, -0.03, z, 0.05), WOOD_BIN, true);
   for (const [x, z, h] of [[-2.4, 19.6, 3.5], [-9.3, 21, 3.3], [4.5, 26.5, 4.6], [11.5, 25.2, 4], [-20, 28, 4.4]]) p.plant(x, z, FORM.broadleaf, h, 8);
-  welcome(p.on(-31.5, p.ground(-31.5, 32.5), 32.5, 0.12));
+  // The board faces the road from beyond the northern entrance.
+  welcome(p.on(17.8, p.ground(17.8, 28), 28, -1.24));
   lawn(p);
 }
 

@@ -14,6 +14,12 @@ const ROOT = 1.2; // metres a trunk goes on below the ground
 // they open. Other leafy trees fill an outline: base is where the crown starts and
 // wide where it is broadest, as shares of the height, and top and foot shape it.
 const SPECIES = {
+  // Share the 32-picture budget with the wattles. Each planted tree gets
+  // its own rotation, height, tint and crown width.
+  [FORM.avenue]: { variants: 1, height: 18, radius: 9.0, base: 0.264,
+    wide: 0.55, top: 0.61, foot: 0.44, ragged: 0.32, clumps: 101, clump: 1.94,
+    flat: 0.9, cards: 30, card: 1.18, leaf: LEAF.broadleaf, bark: BARK.rough,
+    trunk: 0.355, lean: 0.065, fork: 0.185, droop: 0.3 },
   [FORM.dryGum]: { variants: 3, height: 16, radius: 4.6, forks: [3, 2, 2], fork: 0.38, spread: 0.6, rise: 0.12, bunch: 2, clump: 1.0, flat: 0.65, cards: 15, card: 0.95, leaf: LEAF.dryGum, bark: BARK.rough, trunk: 0.145, lean: 0.1, shoots: 2, droop: 0.78,
     slim: { variants: 2, below: 0.25, height: 15, radius: 2.5, forks: [2, 2, 2], fork: 0.5, spread: 0.42, clump: 0.85, trunk: 0.095, lean: 0.12 } },
   [FORM.tallGum]: { variants: 3, height: 19, radius: 4.8, forks: [3, 2, 2], fork: 0.46, spread: 0.52, rise: 0.16, bunch: 2, clump: 1.15, flat: 0.7, cards: 15, card: 1.05, leaf: LEAF.tallGum, bark: BARK.smooth, trunk: 0.16, lean: 0.07, shoots: 2, droop: 0.75,
@@ -29,12 +35,12 @@ const SPECIES = {
     crowns: [{ base: 0.06, taper: 1.1, whorl: 0.55, rise: 0.39 }, { base: 0.21, taper: 0.74, whorl: 0.53, rise: 0.53 }] },
   [FORM.broadleaf]: { variants: 2, height: 6.5, radius: 3.8, base: 0.12, wide: 0.5, top: 0.62, foot: 0.62, clumps: 44, clump: 1.0, flat: 0.85, cards: 26, card: 0.75, leaf: LEAF.broadleaf, bark: BARK.grey, trunk: 0.13, lean: 0.03, fork: 0.22, droop: 0.2,
     slim: { variants: 1, below: 0.45, height: 13, radius: 4.2, base: 0.15, wide: 0.48, clumps: 50, clump: 1.25, card: 0.9, trunk: 0.19, fork: 0.3 } },
-  [FORM.poplar]: { variants: 1, height: 18, radius: 2.8, base: 0.07, wide: 0.42, top: 0.8, foot: 0.5, clumps: 64, clump: 0.95, flat: 1.5, cards: 22, card: 0.8, leaf: LEAF.poplar, bark: BARK.grey, trunk: 0.24, lean: 0.01, fork: 1, droop: 0.6 },
+  [FORM.poplar]: { variants: 1, leader: true, height: 18, radius: 2.8, base: 0.07, wide: 0.42, top: 0.8, foot: 0.5, clumps: 64, clump: 0.95, flat: 1.5, cards: 22, card: 0.8, leaf: LEAF.poplar, bark: BARK.grey, trunk: 0.24, lean: 0.01, fork: 1, droop: 0.6 },
   [FORM.cypress]: { variants: 1, height: 8, radius: 2.9, base: 0.03, wide: 0.3, top: 1.0, foot: 0.4, clumps: 52, clump: 0.85, flat: 1.25, cards: 22, card: 0.8, leaf: LEAF.cypress, bark: BARK.grey, trunk: 0.2, lean: 0.01, fork: 1, droop: 0.4 },
   [FORM.shrub]: { variants: 2, height: 2.4, radius: 1.5, base: 0.05, wide: 0.5, top: 0.6, foot: 0.75, clumps: 17, clump: 0.5, flat: 0.85, cards: 20, card: 0.42, leaf: LEAF.shrub, bark: BARK.rough, trunk: 0.035, lean: 0.1, fork: 0.05, droop: 0.2 },
   [FORM.apple]: { variants: 1, height: 3.4, radius: 0.95, base: 0.16, wide: 0.5, top: 0.7, foot: 0.6, clumps: 18, clump: 0.45, flat: 1, cards: 18, card: 0.42, leaf: LEAF.apple, bark: BARK.grey, trunk: 0.05, lean: 0.02, fork: 0.9, droop: 0.25 },
   [FORM.nut]: { variants: 1, height: 9, radius: 4.0, base: 0.14, wide: 0.5, top: 0.6, foot: 0.55, clumps: 34, clump: 1.2, flat: 0.8, cards: 24, card: 1.0, leaf: LEAF.nut, bark: BARK.grey, trunk: 0.19, lean: 0.03, fork: 0.22, droop: 0.3 },
-  [FORM.wattle]: { variants: 3, height: 5, radius: 1.9, base: 0.09, wide: 0.36, top: 1.05, foot: 0.5, ragged: 0.9, clumps: 32, clump: 0.5, flat: 0.75, cards: 26, card: 0.52, leaf: LEAF.shrub, bark: BARK.grey, trunk: 0.05, lean: 0.14, fork: 0.75, droop: 0.45 },
+  [FORM.wattle]: { variants: 2, height: 5, radius: 1.9, base: 0.09, wide: 0.36, top: 1.05, foot: 0.5, ragged: 0.9, clumps: 32, clump: 0.5, flat: 0.75, cards: 26, card: 0.52, leaf: LEAF.shrub, bark: BARK.grey, trunk: 0.05, lean: 0.14, fork: 0.75, droop: 0.45 },
   [FORM.willow]: { variants: 1, height: 10, radius: 4.6, base: 0.4, wide: 0.62, top: 0.57, foot: 0.35, clumps: 52, clump: 1.1, flat: 0.87, cards: 18, card: 0.96, leaf: LEAF.dryGum, bark: BARK.grey, trunk: 0.24, lean: 0.06, fork: 0.19, droop: 0.87, weeping: true },
 };
 
@@ -80,14 +86,14 @@ class Mesh {
   }
 
   // A tapering tube through points [x, y, z, radius]. shade(p) is the light left there.
-  tube(points, sides, bark, shade, { fluted = false, broken = false } = {}) {
+  tube(points, sides, bark, shade, { fluted = false, broken = false, buttressed = false } = {}) {
     const start = this.count;
     let side = null;
     // Start high limbs above the skirt of unshed gum bark.
     let along = bark === BARK.smooth ? points[0][1] + ROOT : 0;
     // Start from the ordinary bole width, not the wide buried end, or the
     // same scar appears on both sides of a gum.
-    const around = fluted ? 1 : Math.max(1, Math.round((points[0][3] * 6.283) / 0.9));
+    const around = fluted ? (buttressed ? 4 : 1) : Math.max(1, Math.round((points[0][3] * 6.283) / 0.9));
     points.forEach((p, i) => {
       const a = points[Math.max(0, i - 1)];
       const b = points[Math.min(points.length - 1, i + 1)];
@@ -105,7 +111,9 @@ class Mesh {
         // Twisted ribs run up from the roots and fade into the trunk. Keep the
         // actual radius so the instance shader stretches only the centreline.
         const rib = fluted ? (0.035 + 0.1 * flare) * Math.cos(3 * t + p[1] * 0.56) + 0.05 * Math.sin(2 * t - p[1] * 0.9) : 0;
-        const radius = p[3] * (1 + rib);
+        // On a veteran elm the ridges broaden into toes at ground level.
+        const toe = buttressed ? (0.047 + 0.38 * flare) * Math.max(0, Math.cos(t * 7 + 0.42 * p[1] + Math.sin(t * 3))) ** 2 : 0;
+        const radius = p[3] * (1 + rib + toe);
         const q = add(p, n, radius);
         if (end) {
           const tear = radius * (Math.sin(t + 1) + 0.64 * Math.sin(3 * t));
@@ -300,6 +308,98 @@ function branching(s, rnd) {
   return { clumps, nodes: thicken(s, nodes) };
 }
 
+// Pollarded elms. Give the old wood a fixed profile: the weight of this
+// summer's leaves says very little about the thickness of a cut-back arm.
+// The three outlines share the same crown envelope and distant picture.
+function pollard(s, rnd) {
+  const variant = s.pollard;
+  const nodes = [];
+  const joint = (parent, p, girth, trunk = false) =>
+    nodes.push({ parent, p, girth, trunk, depth: 0, load: 0 }) - 1;
+  const lean = [-0.16, 0.07, -0.19][variant];
+  let fork = joint(0, [0, 0, 0], 0.95, true);
+  for (const [y, radius] of [[0.23, 0.66], [0.95, 0.58], [1.5, 0.565], [1.97, 0.61], [2.28, 0.69], [2.57, 0.72]]) {
+    fork = joint(fork, [lean * (y / 2.57) ** 2, y, 0.08 * Math.sin(2 * y)], radius, true);
+  }
+
+  // The long elbow points along local +X, out towards the footpath. The
+  // others rise almost parallel after a short, swollen shoulder.
+  const count = [5, 5, 6][variant];
+  for (let i = 0; i < count; i++) {
+    const elbow = variant === 1 && i === 0;
+    const angle = i * 2 * Math.PI / count + 0.25 * (rnd() - 0.5);
+    const span = elbow ? 2.46 : (variant === 2 ? 1.38 : 1.09) * (0.84 + 0.31 * rnd());
+    const radius = elbow ? 0.36 : 0.214 + 0.096 * rnd();
+    const rise = 0.76 + 0.7 * rnd();
+    const arc = (r, y, twist = 0) => [lean + r * Math.cos(angle + twist), y, r * Math.sin(angle + twist)];
+    let k = joint(fork, arc(0.56, 2.66, -0.09), radius * 1.4);
+    k = joint(k, arc(span * 0.81, 2.6 + rise * 0.59), radius * 1.08);
+    k = joint(k, arc(span, 2.6 + rise), radius * 1.17);
+    const shoulder = k;
+    const twist = (rnd() - 0.5) * 0.49;
+    k = joint(k, arc(span + 0.19, 4.45, twist * 0.45), radius * 0.83);
+    k = joint(k, arc(span + 0.37, 5.6, twist), radius * 0.77);
+    k = joint(k, arc(span + 0.51, 7.2, twist * 1.1), radius * 0.66);
+    joint(k, arc(span + 0.95, 9.6 + rnd(), twist * 1.4), radius * 0.44);
+    if (elbow || i === 2) {
+      const j = joint(shoulder, arc(span - 0.12, 4.02, 0.28), radius * 0.62);
+      const n = joint(j, arc(span + 0.11, 5.48, 0.48), radius * 0.46);
+      joint(n, arc(span + 0.55, 7.86, 0.66), radius * 0.35);
+    }
+  }
+  return nodes;
+}
+
+// Little fans of regrowth hug the old cuts, well below the main canopy.
+function shoots(nodes, clumps, rnd) {
+  for (const [node, { p, girth }] of nodes.entries()) {
+    if (!girth || p[1] < 2.6 || p[1] > 6) continue;
+    for (let j = 0; j < 3; j++) {
+      const a = 2.4 * j + rnd() * 2;
+      const way = [Math.cos(a), 0.25 + rnd(), Math.sin(a)];
+      const fan = p[1] > 5;
+      const tip = add(p, way, girth + (fan ? 0.8 : 0.15));
+      if (!fan && Math.hypot(tip[0], tip[2]) > 2.4) continue;
+      clumps.push({ node, p: tip, r: fan ? 0.89 + 0.47 * rnd() : 0.35 + 0.41 * rnd() });
+    }
+  }
+}
+
+export function growPollards() {
+  const height = 19, radius = 9.5, trunk = 0.58, bark = BARK.rough;
+  return [0, 1, 2].map((variant) => {
+    const s = { ...SPECIES[FORM.avenue], height, radius, trunk, bark, pollard: variant,
+      base: 0.305, clumps: 116, clump: 2.02, card: 1.23, flat: 0.82 };
+    const perches = [];
+    const lods = leafy(s, random(173 + variant * 71), perches);
+    return { form: FORM.avenue, height, radius, trunk, bark, lods, perches };
+  });
+}
+
+function centralStem(s, rnd, clumps) {
+  const nodes = [];
+  const lean = [(rnd() - 0.5) * 2 * s.lean, (rnd() - 0.5) * 2 * s.lean];
+  const wob = [rnd() * 6.28, rnd() * 6.28];
+  const top = s.fork >= 1 ? 0.96 : Math.min(0.9, s.fork + 0.22);
+  const steps = Math.max(5, Math.round(s.height * top / 1.1));
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * top;
+    const y = t * s.height;
+    const k = Math.min(1, t / 0.15);
+    nodes.push({ p: [lean[0] * y + Math.sin(t * 7 + wob[0]) * 0.012 * s.height * s.lean * 10 * k, y, lean[1] * y + Math.sin(t * 6 + wob[1]) * 0.012 * s.height * s.lean * 10 * k], parent: Math.max(0, i - 1), load: 0, depth: 0, trunk: true });
+  }
+  // The narrowing outline leaves room for very few random clumps at
+  // the tip of a poplar. Keep a taper of foliage along the central stem
+  // so the top stays connected in the coarser windbreak silhouettes.
+  if (s.leader) {
+    for (let i = steps - 3; i <= steps; i++) {
+      const [x, y, z] = nodes[i].p;
+      clumps.push({ p: [x + (i % 2 ? 0.18 : -0.18), y - 0.46, z], r: s.clump * (0.88 + 0.04 * (steps - i)) });
+    }
+  }
+  return nodes;
+}
+
 // Any other leafy tree: clumps fill the outline of its crown, and each is walked
 // back to the nearest part of the tree that lies below it.
 function filling(s, rnd) {
@@ -315,19 +415,11 @@ function filling(s, rnd) {
     if (clumps.some((c) => Math.hypot(c.p[0] - p[0], (c.p[1] - p[1]) / Math.max(0.7, s.flat), c.p[2] - p[2]) < gap * (tries > 2500 ? 0.65 : 1))) continue;
     clumps.push({ p, r: s.clump * (0.75 + 0.5 * rnd()) });
   }
-  const nodes = [];
-  const lean = [(rnd() - 0.5) * 2 * s.lean, (rnd() - 0.5) * 2 * s.lean];
-  const wob = [rnd() * 6.28, rnd() * 6.28];
-  const top = s.fork >= 1 ? 0.96 : Math.min(0.9, s.fork + 0.22);
-  const steps = Math.max(5, Math.round(s.height * top / 1.1));
-  for (let i = 0; i <= steps; i++) {
-    const t = (i / steps) * top;
-    const y = t * s.height;
-    const k = Math.min(1, t / 0.15);
-    nodes.push({ p: [lean[0] * y + Math.sin(t * 7 + wob[0]) * 0.012 * s.height * s.lean * 10 * k, y, lean[1] * y + Math.sin(t * 6 + wob[1]) * 0.012 * s.height * s.lean * 10 * k], parent: Math.max(0, i - 1), load: 0, depth: 0, trunk: true });
-  }
-  const order = clumps.map((c, i) => [i, len(sub(c.p, [nodes[steps].p[0], Math.min(c.p[1], nodes[steps].p[1]), nodes[steps].p[2]]))]).sort((a, b) => a[1] - b[1]);
-  const lowest = Math.min(s.fork, s.base + 0.12) * s.height * 0.72;
+  const pruned = s.pollard !== undefined;
+  const nodes = pruned ? pollard(s, rnd) : centralStem(s, rnd, clumps);
+  const [x, y, z] = nodes.at(-1).p;
+  const order = clumps.map((c, i) => [i, len(sub(c.p, [x, Math.min(c.p[1], y), z]))]).sort((a, b) => a[1] - b[1]);
+  const lowest = pruned ? 5.4 : Math.min(s.fork, s.base + 0.12) * s.height * 0.72;
   for (const [i] of order) {
     const c = clumps[i].p;
     let best = 0;
@@ -359,14 +451,19 @@ function filling(s, rnd) {
     nodes[parent].load += clumps[i].r ** 2;
     clumps[i].node = parent;
   }
-  return { clumps, nodes: thicken(s, nodes) };
+  thicken(s, nodes);
+  if (pruned) {
+    for (const n of nodes) if (n.girth) n.r = n.girth;
+    shoots(nodes, clumps, rnd);
+  }
+  return { clumps, nodes };
 }
 
 // Share of the sky seen from a point through clumps of leaves this dense: the light
 // left after crossing them, over the upper half and mostly from overhead.
-function skyThrough(clumps, flat, dense) {
-  const ways = Array.from({ length: 24 }, (_, i) => {
-    const r = Math.sqrt((i + 0.5) / 24);
+function skyThrough(clumps, flat, dense, samples = 24) {
+  const ways = Array.from({ length: samples }, (_, i) => {
+    const r = Math.sqrt((i + 0.5) / samples);
     return [r * Math.cos(i * 2.39996), Math.sqrt(1 - r * r), r * Math.sin(i * 2.39996)];
   });
   return ([px, py, pz]) => {
@@ -481,8 +578,14 @@ function leafy(s, rnd, perches) {
     if (perch[3] > 0.012 && Math.hypot(perch[0], perch[2]) > 0.3) perches.push([...perch, ...sub(tip, elbow)]);
   }
   // Half the leaf in a clump faces any one way.
-  const sky = skyThrough(clumps, s.flat, (0.5 * 0.35 * s.cards * s.card ** 2) / (4.19 * s.clump ** 3 * s.flat));
-  const shade = (p) => 0.25 + 0.7 * sky(p);
+  const pruned = s.pollard !== undefined;
+  // The tiny shoots at an old fork add little to the shade. Estimate the
+  // overhead cover from the large clumps alone for these dense crowns.
+  const cover = pruned ? clumps.filter((c) => !nodes[c.node].girth) : clumps;
+  const density = (0.5 * 0.35 * s.cards * s.card ** 2) / (4.19 * s.clump ** 3 * s.flat);
+  const sky = skyThrough(cover, s.flat, density, pruned ? 8 : 24);
+  // Some light bounces back off the open ground below a lifted crown.
+  const shade = pruned ? (p) => 0.54 + 0.35 * Math.max(0, p[1] / s.height) : (p) => 0.25 + 0.7 * sky(p);
   const heart = [0, 1, 2].map((i) => clumps.reduce((sum, c) => sum + c.p[i], 0) / clumps.length);
 
   const build = (detail) => {
@@ -492,15 +595,23 @@ function leafy(s, rnd, perches) {
       if (detail === 1 && thick < s.trunk * (s.forks ? 0.1 : 0.16) && !(s.forks && nodes[line[0]].trunk)) continue;
       const pts = line.map((k) => [...nodes[k].p, nodes[k].r]);
       for (let turn = 0; turn < 2; turn++) for (let i = 1; i + 1 < pts.length; i++) pts[i][3] = (pts[i - 1][3] + 2 * pts[i][3] + pts[i + 1][3]) / 4;
-      if (line[0] !== 0) { // it leaves the limb below at a slant, already its own size
+      if (nodes[line[0]].trunk && line[0] !== 0 && nodes[line[1]].girth) {
+        // Run the old branch collar down the bole, flaring continuously
+        // into the shoulder instead of balancing it on a flat cut.
+        const [x, , z] = pts[1];
+        pts[0] = [x * 0.78, 2.17, z * 0.78, pts[1][3] * 0.66];
+        pts.unshift([x * 0.34, 1.36, z * 0.34, 0.18]);
+      } else if (line[0] !== 0) { // it leaves the limb below at a slant, already its own size
         pts[0] = [...mix(pts[0], mix(nodes[nodes[line[0]].parent].p, pts[1], 0.5), 0.5), Math.min(pts[0][3], pts[1][3] * 1.1)];
         pts.unshift([...nodes[nodes[line[0]].parent].p, pts[0][3] * 0.35]);
       }
       // A limb thins to nothing in the leaves.
       pts.forEach((p, i) => { p[3] *= Math.min(1, 0.12 + 0.3 * (pts.length - 1 - i)); });
-      const sides = detail === 1 ? (line[0] === 0 ? 5 : 3) : thick > s.trunk * 0.5 ? 9 : thick > s.trunk * 0.2 ? 6 : 4;
-      const fluted = s.forks && line[0] === 0;
-      const path = detail === 1 ? pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) : pts;
+      const oldWood = !!nodes[line[1]].girth;
+      let sides = detail === 1 ? (line[0] === 0 ? 5 : 3) : thick > s.trunk * 0.5 ? 9 : thick > s.trunk * 0.2 ? 6 : 4;
+      if (oldWood) sides = detail ? 9 : line[0] ? 13 : 28;
+      const fluted = (s.forks || pruned) && line[0] === 0;
+      const path = detail === 1 && !oldWood ? pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) : pts;
       if (detail && s.forks && !fluted && perches.length < 4) {
         for (let i = 2; i + 1 < path.length; i++) {
           const [x, y, z, r] = path[i], [a, b, c] = path[i + 1];
@@ -510,8 +621,8 @@ function leafy(s, rnd, perches) {
           }
         }
       }
-      if (fluted) path.splice(1, 0, [0, 0, 0, s.trunk * 1.45]);
-      m.tube(detail === 0 && thick > s.trunk * 0.18 ? supple(path) : path, sides, s.bark, shade, { fluted });
+      if (fluted) path.splice(1, 0, [0, 0, 0, s.trunk * (oldWood ? 1.28 : 1.45)]);
+      m.tube(detail === 0 && thick > s.trunk * 0.18 ? supple(path) : path, sides, s.bark, shade, { fluted, buttressed: fluted && oldWood });
     }
     for (const limb of broken) {
       m.tube(detail === 0 ? perchBend(limb) : limb, detail === 0 ? 7 : 4, s.bark, shade, { broken: true });
@@ -525,7 +636,7 @@ function leafy(s, rnd, perches) {
       const r1 = random(55);
       const twig = 0.022 * Math.min(1, s.height / 13);
       for (const c of clumps) {
-        const from = nodes[nodes[c.node].parent];
+        const from = nodes[nodes[c.node].girth ? c.node : nodes[c.node].parent];
         for (let k = 0; k < 4; k++) {
           const way = onSphere(r1);
           const tip = add(c.p, [way[0], Math.abs(way[1]) * 0.7, way[2]], c.r * 0.7);
@@ -537,7 +648,7 @@ function leafy(s, rnd, perches) {
     const r2 = random(77);
     for (const c of clumps) {
       const share = Math.min(1, (c.r / s.clump) ** 2);
-      const massed = Math.round(share * (detail === 1 ? Math.max(6, s.cards * 0.46) : s.cards * 0.12));
+      const massed = nodes[c.node].girth ? (detail ? 3 : 2) : Math.round(share * (detail === 1 ? Math.max(6, s.cards * 0.46) : s.cards * 0.12));
       const n = detail === 1 ? massed : massed + Math.round(share * s.cards);
       const phase = r2();
       for (let i = 0; i < n; i++) {

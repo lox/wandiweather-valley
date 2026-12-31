@@ -1,22 +1,24 @@
+import { vergeGLSL } from './roadside/verge.js';
 // Grass, ferns and fallen wood around the eye. Ground cells and creek reaches
 // seed the growth, so it stays put as the eye moves over it.
 import { THREE, HEADER, unbounded, uniform } from './gpu.js';
 import { BROADLEAF, creekBanks, LIMB_RINGS, RUNNER_MAX, SHRUB, TWIG_REACH } from './creekbank.js';
 import { HEIGHT_GLSL } from './dem.js';
 import { CAMERA_GLSL, LAMP_GLSL, LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
-import { BRACKEN_GLSL, PAINT_GLSL, ROOT_GLSL } from './ground.js';
+import { BRACKEN_GLSL, PAINT_GLSL, ROOT_GLSL, SWARD_GLSL } from './ground.js';
 import { BRAMBLE, FERN, LEAF_LAYERS, TUSSOCK } from './leaves.js';
 import { Litter } from './litter.js';
 import { sedge } from './sedge.js';
-import { CAST_GLSL, MOB_GLSL, SHADOW_GLSL } from './shadows.js';
-import { LEAF_LIGHT_GLSL, WIND_GLSL } from './trees.js';
+import { CAST_GLSL, SHADOW_GLSL } from './shadows.js';
+import { LEAF_LIGHT_GLSL, LEAF_SHADOW_GLSL, WIND_GLSL } from './trees.js';
 
 const STRIP = 4; // short runs keep fewer off-screen cells attached to visible ones
 const SEDGE_BLEND = 1.5; // metres either side of a tuft's changeover distance
 
 // Cover classes: 1 grass, 2 garden, 3 orchard, 4 vineyard, 5 soil, 6 clearfell, 7 pine,
 // 8 dry forest, 9 damp forest, 10 riparian, 11 exotic, 12 shrub, 13 water, 14 built.
-const SPOT_GLSL = /* glsl */ `${ROOT_GLSL}
+const SPOT_GLSL = /* glsl */ `${ROOT_GLSL}${SWARD_GLSL}
+${vergeGLSL}
 in float stripStart;
 uniform sampler2D uGroundMap, uAlbedo, uNormalCore;
 uniform int uCount; uniform float uCell, uReach;
@@ -46,7 +48,12 @@ bool spot(out Spot s) {
   if (flat_ > 3.0 && (rough.w < 0.0 || abs(rough.x) > rough.w * 1.35 + 2.0)) return false;
   #endif
   vec4 m = texelFetch(uGroundMap, ivec2(uv * vec2(1024.0, 1792.0) + (vec2(hash2(cell + 77), hash2(cell + 131)) - 0.5) * 0.9), 0) * 255.0;
-  s.kind = int(m.r + 0.5); s.canopy = m.b / 255.0;
+  s.kind = int(m.r + 0.5);
+  vec3 edge=roadside(xz);
+  if (edge.z>0.5 && (edge.y==1.0 || edge.x<5.3)) s.kind=2;
+  if (summerField(xz,edge.x)) s.kind=1;
+  if (xz.y> -2726.0 && xz.y< -2678.0 && xz.x>278.0 && xz.x<300.0 && edge.x<13.5) s.kind=2;
+  s.canopy = m.b / 255.0;
   s.at = vec3(xz.x, 0.0, xz.y);
   s.uv = uv;
   return true;
@@ -78,7 +85,7 @@ void placeSpot(inout Spot s) {
 }
 // Pasture height in metres. Stock keep paddocks short in patches.
 float swardHeight(int kind, vec2 xz, float canopy) {
-  float patchy = valueNoise(xz * 0.16) * 0.6 + valueNoise(xz * 0.7) * 0.4;
+  float patchy = swardPatch(xz);
   float h = kind == 1 || kind == 0 ? 0.11 + 0.26 * patchy : kind == 2 ? 0.045 + 0.05 * patchy : kind == 3 || kind == 4 ? 0.10 + 0.12 * patchy
     : kind == 10 ? 0.20 + 0.40 * patchy : kind == 11 ? 0.12 + 0.30 * patchy : kind == 12 ? 0.16 + 0.24 * patchy : kind == 8 || kind == 9 ? 0.22 * smoothstep(0.45, 0.8, patchy) : kind == 5 || kind == 6 ? 0.28 * smoothstep(0.62, 0.85, patchy) : 0.0;
   if (h <= 0.0) return 0.0;
@@ -108,17 +115,22 @@ float bankStep(Spot s, vec2 xz) {
 }
 `;
 
-const PLANT_FRAGMENT_HEAD = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LAMP_GLSL}${LEAF_LIGHT_GLSL}${SHADOW_GLSL}
-${MOB_GLSL}
+const FRAGMENT_HEAD = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_LIGHT_GLSL}${SHADOW_GLSL}
 in vec3 vWorld, vNormal, vTone; in vec4 vCoord; // texture place and layer, shade
 uniform vec3 uCamera; uniform float uFrame, uWet;
 out vec4 o;
-vec3 lit(vec3 albedo, vec3 n, float ao, float noise) {
+`;
+
+const PLANT_FRAGMENT_HEAD = /* glsl */ `${FRAGMENT_HEAD}${LAMP_GLSL}${LEAF_SHADOW_GLSL}
+vec4 lit(vec3 albedo, vec3 n, float ao, float noise) {
   vec3 toEye = normalize(uCamera - vWorld);
   float cloud = cloudSun(vWorld), sun = ridgeSun(vWorld.xz, 0.2) * cloud;
   vec3 bounce = bounceAt(vWorld.xz, cloud, uWet);
-  if (sun > 0.001) sun *= nearSun(vWorld, n, distance(uCamera, vWorld), noise) * (1.0 - mobShade(vWorld));
-  return lightLeaf(albedo * (1.0 - 0.2 * uWet), n, toEye, sun, ao, vec2(0.25 + 0.6 * uWet, 0.55), bounce) + albedo * ao * lampLight(vWorld, n);
+  if (sun > 0.001) sun *= nearSun(vWorld, n, distance(uCamera, vWorld), noise);
+  vec3 direct, sky;
+  lightLeaf(albedo * (1.0 - 0.2 * uWet), n, toEye, sun, ao, vec2(0.25 + 0.6 * uWet, 0.55), bounce, direct, sky);
+  vec3 fill = sky + albedo * ao * lampLight(vWorld, n);
+  return shadeLeaf(direct, fill, sun);
 }
 `;
 
@@ -175,13 +187,25 @@ void main() {
   // Blades thin out one by one towards the edge of their layer.
   float sward = swardHeight(s.kind, s.at.xz, s.canopy), edge = uReach * (0.5 + 0.5 * fract(blade.w * 13.0 + s.r.y));
   sward = fringe(s, sward);
+  vec3 verge=roadside(s.at.xz);
+  bool paddock=summerField(s.at.xz,verge.x);
+  float h=verge.y==1.0?0.06:verge.y==3.0?0.38:verge.y==2.0?0.15:0.22;
+  h=mix(0.047,h,smoothstep(4.0,7.1,verge.x+0.8*s.r.y));
+  sward=mix(sward,h*(0.64+0.66*s.r.x),verge.z*(1.0-s.margin));
+  float field = paddock ? smoothstep(9.1,11.5,verge.x)*(1.0-smoothstep(36.0,49.0,verge.x)) : 0.0;
+  sward = mix(sward,(0.29+0.33*s.r.y+0.18*valueNoise(s.at.xz*.54))*(0.71+0.29*uLeaf.x),field);
   float tall = sward * (0.55 + 0.75 * blade.w) * smoothstep(edge, edge * 0.8, distance(s.at.xz, uCamera.xz));
   if (tall < 0.012) return;
   placeSpot(s);
   float a = (blade.z + s.r.z) * 6.2832, t = position.y, dry = fract(blade.w * 17.0 + s.r.x * 5.0);
   // Where stock have not grazed it down, some has run up to seed over summer.
   bool seed = fract(blade.w * 29.0 + s.r.z * 13.0) > 1.0 - 0.02 * uLeaf.x && sward > 0.17 && s.kind != 2;
-  if (seed) { tall = tall * 1.2 + 0.17; dry = 0.0; t = t > 0.5 ? mix(0.6, 1.0, t) : t * 1.9; } // a bare stem, then the head
+  // Wind-bent clusters of yellow flowers among the taller straw and pale seed heads.
+  float flower = fract(blade.w*41.0 + s.r.z*17.0);
+  bool bloom = field>0.6 && flower<0.045*uLeaf.x && s.r.x<0.54;
+  if (bloom) seed=true;
+  if (bloom) { tall = tall*0.92+0.13; dry=0.0; t=t>0.5?mix(0.88,1.0,t):t*1.82; }
+  else if (seed) { tall = tall * 1.2 + 0.17; dry = 0.0; t = t > 0.5 ? mix(0.6, 1.0, t) : t * 1.9; } // a bare stem, then the head
   vec2 lean = vec2(cos(a), sin(a));
   vec3 p = s.at + vec3(blade.x - 0.5, 0.0, blade.y - 0.5) * uCell * 1.25;
   p.y -= dot(p.xz - s.at.xz, s.up.xz) / s.up.y;
@@ -195,6 +219,7 @@ void main() {
   p.y += tall * t * (1.0 - 0.32 * min(over * over, 1.4) * t);
   vec3 to = normalize(uCamera - p), side = normalize(mix(vec3(-lean.y, 0.0, lean.x), normalize(cross(vec3(0.0, 1.0, 0.0), to)), 0.55));
   float eye = distance(p, uCamera), wide = max(0.0030 + 0.0026 * s.r.y, 0.75 * eye / uPerRadian) * (seed ? t < 0.8 ? 0.22 : 0.85 * step(t, 0.95) : pow(1.0 - t, 0.62));
+  if (bloom && t>0.93) wide=0.019+0.011*s.r.y;
   wide *= 1.0 - 0.33 * s.margin;
   p += side * position.x * wide;
   vWorld = p;
@@ -204,7 +229,8 @@ void main() {
   vec3 fresh = s.tone * mix(vec3(0.74, 1.10, 0.74), vec3(0.96, 1.16, 0.72), fract(blade.w * 5.0 + s.r.y * 3.0)), old = s.tone * vec3(1.26, 1.14, 0.84);
   vTone = mix(fresh, old, step(dry, 0.16 + 0.5 * straw)) * (0.80 + 0.45 * blade.w) * mix(1.35, 1.75, s.canopy);
   vTone = bankTone(s, vTone);
-  if (seed) vTone = mix(vTone, mix(vec3(0.21, 0.155, 0.070), vec3(0.17, 0.110, 0.068), s.r.y), t < 0.7 ? 0.35 : 1.0);
+  if (bloom && t>0.93) vTone = flower<0.031 ? vec3(.94,.57,.025) : vec3(.73,.66,.46);
+  else if (seed) vTone = mix(vTone, mix(vec3(0.21, 0.155, 0.070), vec3(0.17, 0.110, 0.068), s.r.y), t < 0.7 ? 0.35 : 1.0);
   vCoord = vec4(0.0, t, 0.0, contact * mix(0.5, 1.0, t) * (1.0 - 0.35 * s.canopy));
   gl_Position = uViewProj * vec4(fromCamera(p), 1.0);
 }`;
@@ -228,13 +254,33 @@ const BLADE_FRAGMENT = `${PLANT_FRAGMENT_HEAD}${SEDGE_MASK}
 void main() {
   float noise = dither(gl_FragCoord.xy, uFrame);
   sedgeMask(noise);
-  o = vec4(lit(vTone * mix(0.72, 1.12, vCoord.y), normalize(vNormal), vCoord.w, noise), 1.0);
+  o = lit(vTone * mix(0.72, 1.12, vCoord.y), normalize(vNormal), vCoord.w, noise);
 }`;
 
 const CARD_FRAGMENT = `${PLANT_FRAGMENT_HEAD}${SEDGE_MASK}
+#ifdef PASTURE
+in float vFlower;
+#endif
 uniform sampler2DArray uLeafInk, uLeafTilt; uniform vec3 uLeafMean[${LEAF_LAYERS}];
 void main() {
   float noise = dither(gl_FragCoord.xy, uFrame);
+  #ifdef PASTURE
+  if (vFlower>=0.0) {
+    vec2 offset=vCoord.xy-vec2(.25+.5*vFlower, .065+.16*fract(17.0*vFlower));
+    float head=length(offset*vec2(1.5,1.0));
+    bool seed=vFlower>.73;
+    if (head<(seed?.042:.031)) {
+      if (seed && noise>1.1-head*9.0) discard;
+      vec3 petals=seed?vec3(.56,.50,.39):mix(vec3(.48,.18,.006),vec3(.77,.52,.025),smoothstep(.0,.028,head));
+      o = lit(petals, normalize(vNormal), vCoord.w, noise);
+      return;
+    }
+    if(offset.y>0.0 && offset.y<.44 && abs(offset.x+.095*offset.y)<.004) {
+      o = lit(vTone, normalize(vNormal), vCoord.w, noise);
+      return;
+    }
+  }
+  #endif
   vec4 t = texture(uLeafInk, vCoord.xyz, -1.0);
   if (t.a < 0.42 || fract(noise + 0.37) > smoothstep(0.5, 1.9, distance(uCamera, vWorld))) discard;
   sedgeMask(noise);
@@ -249,7 +295,7 @@ void main() {
     n = normalize(n + (tilt.x - 0.5) * right + (tilt.y - 0.5) * cross(n, right));
     ao *= 0.35 + 0.65 * tilt.b;
   }
-  o = vec4(lit(vTone * c, n, ao, noise), 1.0);
+  o = lit(vTone * c, n, ao, noise);
 }`;
 
 const BANK_GLSL = /* glsl */ `${HEADER}${CAMERA_GLSL}${NOISE_GLSL}${HEIGHT_GLSL}${PAINT_GLSL}${ROOT_GLSL}
@@ -445,6 +491,8 @@ void main() {
 const TUFT_VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}${NOISE_GLSL}${HEIGHT_GLSL}${PAINT_GLSL}${WIND_GLSL}${SPOT_GLSL}
 ${GRAZE_GLSL}
 in vec3 position; // side, up, which card
+uniform vec4 uLeaf;
+out float vFlower;
 uniform float uInner; // nothing nearer than this
 out vec3 vWorld, vNormal, vTone; out vec4 vCoord;
 void main() {
@@ -453,6 +501,16 @@ void main() {
   if (!spot(s) || s.kind == 2 || !paintSpot(s)) return;
   float tall = swardHeight(s.kind, s.at.xz, s.canopy);
   tall = fringe(s, tall);
+  // The long grass is beyond the near blade layer when viewed from the road.
+  // Echo the sward on the two crossed cards of each wind-bent tuft.
+  bool field = summerField(s.at.xz,roadside(s.at.xz).x);
+  vFlower = -1.0;
+  if (field) {
+    float clump=valueNoise(s.at.xz*0.53);
+    tall=(0.37+0.19*s.r.x+0.25*clump)*(0.68+0.32*uLeaf.x);
+    if (uCell<1.0 && s.r.z<0.56*uLeaf.x*clump)
+      vFlower=fract(s.r.y*11.8+position.z*.36);
+  }
   if (tall < 0.06) return;
   placeSpot(s);
   // Clumps of taller, tougher grass stand above the sward.
@@ -473,6 +531,7 @@ void main() {
   float straw = smoothstep(0.86, 1.5, s.tone.r / max(s.tone.g, 1e-3));
   vTone = s.tone * mix(vec3(0.88, 1.10, 0.80), vec3(1.14, 1.08, 0.82), step(fract(s.r.y * 7.0), 0.12 + 0.5 * straw)) * mix(1.3, 1.7, s.canopy);
   vTone = bankTone(s, vTone);
+  if(field) vTone=mix(vTone, mix(vec3(.083,.111,.021),vec3(.246,.195,.066),s.r.z),.71);
   vCoord = vec4(position.x * 0.5 + 0.5, 1.0 - position.y, ${TUSSOCK}.0, contact * mix(0.55, 1.0, position.y) * (1.0 - 0.35 * s.canopy));
   gl_Position = uViewProj * vec4(fromCamera(p), 1.0);
 }`;
@@ -633,7 +692,7 @@ void main() {
   gl_Position = uViewProj * vec4(fromCamera(p), 1.0);
 }`;
 
-const WOOD_FRAGMENT = `${PLANT_FRAGMENT_HEAD}
+const WOOD_FRAGMENT = `${FRAGMENT_HEAD}
 uniform sampler2DArray uBarkA;
 #ifdef LOGS
 in vec4 vDecay;
@@ -735,6 +794,8 @@ export class Meadow {
     // The same again in bigger pieces, out to where grass is only a colour.
     this.beyond = uniform(30);
     this.sward = make(TUFT_VERTEX, CARD_FRAGMENT, [['position', cards, 3]], [0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6], { uInner: this.beyond });
+
+    for (const layer of [this.tufts, this.sward]) layer.mesh.material.defines = { PASTURE: 1 };
 
     // A sheet of points across by down, for each of a number of strips.
     const sheets = (strips, across, down) => {

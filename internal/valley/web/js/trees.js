@@ -7,7 +7,7 @@ import { CLUSTER, FORM, PACK, WOOD } from './forest.js';
 import { LEAF_LAYERS } from './leaves.js';
 import { OBJECT_BOUNCE_GLSL } from './bounce.js';
 import { CANOPY_SUN_GLSL, TREETOP_GLSL } from './ground.js';
-import { CAST_GLSL, SHADOW_GLSL } from './shadows.js';
+import { CAST_GLSL, MOB_GLSL, MOVING_GLSL, SHADOW_GLSL } from './shadows.js';
 
 const AZIMUTHS = 8;
 const ELEVATIONS = 4;
@@ -31,8 +31,22 @@ const FOLIAGE = [
   { leaf: [0.082, 0.094, 0.048], seen: [0.0290, 0.0295, 0.0120], gloss: 0.6, thin: 0.35 }, // snow gum
   { leaf: [0.060, 0.076, 0.035], seen: [0.0340, 0.0328, 0.0129], gloss: 0.4, thin: 0.35 }, // wattle
   { leaf: [0.063, 0.096, 0.060], seen: [0.0360, 0.0360, 0.0125], gloss: 0.49, thin: 0.55 }, // willow
+  { leaf: [0.067, 0.118, 0.029], seen: [0.036, 0.036, 0.0125], gloss: 0.35, thin: 0.64 }, // avenue
+  { leaf: [0.043, 0.022, 0.027], seen: [0.036, 0.036, 0.0125], gloss: 0.36, thin: 0.43 }, // purple-leaved ornamental
 ];
-const DECIDUOUS = [FORM.broadleaf, FORM.poplar, FORM.apple, FORM.nut, FORM.willow];
+const DECIDUOUS = [FORM.broadleaf, FORM.poplar, FORM.apple, FORM.nut, FORM.willow, FORM.avenue, FORM.purpleLeaf];
+
+// The last packed form is a colour morph, sharing geometry and winter
+// silhouettes with broadleaf trees. Both the mesh and card passes use this
+// table so a colour change costs no extra views in the 32-shape atlas.
+export function formShapes(shapes) {
+  return FOLIAGE.map((_, f) => {
+    const form = f === FORM.purpleLeaf ? FORM.broadleaf : f;
+    const own = shapes.filter((s) => s.form === form);
+    const slim = own.filter((s) => s.below);
+    return { first: shapes.indexOf(own[0]), full: own.length - slim.length, slim: slim.length, below: slim[0]?.below ?? 0 };
+  });
+}
 
 const TREE_GLSL = /* glsl */ `
 uniform vec3 uLeafColour[${FOLIAGE.length}], uSeen[${FOLIAGE.length}];
@@ -41,6 +55,11 @@ uniform vec4 uLeaf; // leaf cover, autumn, fresh spring growth
 uniform sampler2D uAlbedo;
 vec2 spin(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 bool sheds(int form) { return ${DECIDUOUS.map(f => 'form == ' + f).join(' || ')}; }
+// A broad spray turns more readily than a stiff cluster of needles.
+float leafTurn(int form, float wind) {
+  bool needles = form == ${FORM.pine} || form == ${FORM.youngPine} || form == ${FORM.cypress};
+  return (needles ? 0.13 : 0.32) * smoothstep(1.0, 13.0, wind);
+}
 // Leaf colour of one tree: its species, nudged by what the satellite saw there.
 vec3 leafColour(int form, vec2 xz, float h) {
   vec3 seen = textureLod(uAlbedo, (xz - vec2(-5120.0, -7680.0)) / vec2(10240.0, 17920.0), 1.0).rgb;
@@ -56,7 +75,8 @@ vec3 leafColour(int form, vec2 xz, float h) {
   c.r *= 0.93 + 0.14 * fract(h * 3.7);
   if (sheds(form)) {
     c *= mix(vec3(0.70, 0.76, 0.92), vec3(1.22, 1.10, 0.86), fract(h * 13.7)); // from oak and elm to lime and ash
-    c = mix(c, vec3(0.105, 0.165, 0.036), uLeaf.z * 0.8);
+    vec3 fresh = form == ${FORM.purpleLeaf} ? vec3(0.13, 0.04, 0.046) : vec3(0.105, 0.165, 0.036);
+    c = mix(c, fresh, uLeaf.z * 0.8);
     float turn = clamp(uLeaf.y * 1.7 - 0.7 * fract(h * 5.3), 0.0, 1.0), pickHue = fract(h * 11.7);
     vec3 fall = (form == 5 || form == ${FORM.willow}) ? vec3(0.46, 0.30, 0.035) : pickHue < 0.45 ? vec3(0.44, 0.24, 0.03) : pickHue < 0.75 ? vec3(0.36, 0.11, 0.022) : vec3(0.21, 0.035, 0.02);
     c = mix(c, fall, turn);
@@ -66,18 +86,44 @@ vec3 leafColour(int form, vec2 xz, float h) {
 `;
 
 export const LEAF_LIGHT_GLSL = /* glsl */ `${OBJECT_BOUNCE_GLSL}
-vec3 lightLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce) {
+void lightLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce, out vec3 direct, out vec3 sky) {
   float nl = dot(n, uSunDir);
   float front = clamp((nl + 0.1) / 1.1, 0.0, 1.0), back = clamp((0.1 - nl) / 1.1, 0.0, 1.0);
   float glow = pow(clamp(-dot(toEye, uSunDir), 0.0, 1.0), 4.0);
   // Light coming through a leaf is yellower and more saturated than light off it.
   vec3 through = pow(albedo, vec3(0.88)) * vec3(1.05, 1.15, 0.55) * look.y;
-  vec3 L = uSunLight / PI * sun * (albedo * front + through * (back + 0.75 * glow));
-  L += (albedo * skyLight(normalize(n + vec3(0.0, 0.35, 0.0)), bounce) + through * skyLight(normalize(vec3(0.0, 0.35, 0.0) - n), bounce)) * ao;
+  direct = uSunLight / PI * sun * (albedo * front + through * (back + 0.75 * glow));
+  sky = (albedo * skyLight(normalize(n + vec3(0.0, 0.35, 0.0)), bounce) + through * skyLight(normalize(vec3(0.0, 0.35, 0.0) - n), bounce)) * ao;
   vec3 h = normalize(toEye + uSunDir);
   float nh = max(dot(n, h), 0.0), f = 0.04 + 0.96 * pow(1.0 - max(dot(h, toEye), 0.0), 5.0);
-  L += uSunLight * sun * look.x * f * (pow(nh, 22.0) * 0.62) * max(nl, 0.0) * ao;
-  return L;
+  direct += uSunLight * sun * look.x * f * (pow(nh, 22.0) * 0.62) * max(nl, 0.0) * ao;
+}
+`;
+
+// Trees and meadow foliage can separate warm sunlight from cooler fill
+// here. Air only needs the lost luminance for temporal filtering.
+export const LEAF_SHADOW_GLSL = /* glsl */ `${MOB_GLSL}${MOVING_GLSL}
+float beamShare(vec3 direct, vec3 light) {
+  const vec3 luma = vec3(0.25, 0.60, 0.15);
+  return saturate(dot(direct, luma) / max(dot(light, luma), 1e-9));
+}
+vec4 shadeLeaf(vec3 direct, vec3 fill, float sun) {
+  float moving = 0.0;
+  if (sun > 0.001) {
+    float reach = distance(uCamera, vWorld);
+    if (inMovingShadowRange(reach)) moving = movingShade(vWorld);
+    if (uMobStrength > 0.0 && reach < 140.0) moving = max(moving, mobShade(vWorld));
+  }
+  float shadow = moving * beamShare(direct, direct + fill);
+  return vec4(direct * (1.0 - moving) + fill, shadow > 0.0 ? 4.0 + shadow : 1.0);
+}
+`;
+
+export const TREE_LIGHT_GLSL = /* glsl */ `${LEAF_LIGHT_GLSL}${LEAF_SHADOW_GLSL}
+vec4 treeLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce) {
+  vec3 direct, sky;
+  lightLeaf(albedo, n, toEye, sun, ao, look, bounce, direct, sky);
+  return shadeLeaf(direct, sky, sun);
 }
 `;
 
@@ -128,14 +174,24 @@ uniform vec4 uWind; // direction it blows towards (x, z), speed, gust
 uniform vec2 uGusts;
 uniform float uTime;
 float windAt(vec2 xz) { return mix(uWind.z * 0.55, uWind.w, smoothstep(0.3, 0.8, valueNoise((xz - uGusts) * 0.022))); }
-vec3 sway(vec3 p, vec2 xz, float tall, vec4 bend, float h) {
-  float w = windAt(xz), lean = 0.00022 * w * w * tall, rate = 5.4 / sqrt(max(tall, 2.0));
+vec3 sway(vec3 p, float w, float tall, vec4 bend, float h) {
+  float lean = 0.00022 * w * w * tall, rate = 5.4 / sqrt(max(tall, 2.0));
   float beat = sin(uTime * rate + h * 40.0) + 0.5 * sin(uTime * rate * 1.73 + h * 90.0);
   p.xz += uWind.xy * lean * bend.x * (1.0 + 0.45 * beat);
   p.xz += vec2(-uWind.y, uWind.x) * lean * 0.3 * bend.x * sin(uTime * rate * 1.3 + h * 70.0);
   float t = uTime * (3.0 + 2.0 * bend.w) + bend.w * 60.0 + h * 20.0;
   p += vec3(sin(t), 0.6 * sin(t * 1.31 + 1.0), cos(t * 0.87)) * 0.011 * w * bend.y;
   return p;
+}
+`;
+
+// Wind lifts hanging sprays broadside to the flow, exposing more of
+// their surface to the sky. Edge-on sprays catch very little of it.
+const LEAF_TURN_GLSL = /* glsl */ `
+uniform vec4 uWind;
+vec3 turnLeaf(vec3 n, float turn) {
+  n.y += turn * abs(dot(n.xz, uWind.xy));
+  return normalize(n);
 }
 `;
 
@@ -195,7 +251,7 @@ uniform vec4 uRange; // this level of detail comes in over x..y and goes over z.
 uniform bool uMask;
 invariant gl_Position;
 out vec3 vWorld, vCoord; flat out int vLeaf;
-out vec4 vNormal; out vec3 vTone; flat out vec3 vLook; flat out float vHash; // normal and light left; look is gloss, thinness and the tree's height
+out vec4 vNormal; out vec3 vTone; flat out vec4 vLook; flat out float vHash; // gloss, thinness, height, leaf turn
 void main() {
   int form = int(build.w + 0.5);
   bool leaf = bend.z > 0.5;
@@ -211,7 +267,8 @@ void main() {
   float near = distance(uCamera, place.xyz + vec3(spin(p.xz, build.y), p.y).xzy);
   p -= round_ * (1.0 - smoothstep(1.3, 3.4, near)) * (1.0 - smoothstep(0.03, 0.08, length(round_)));
   p.xz = spin(p.xz, build.y);
-  p = sway(p, place.xz, place.w, vec4(bend.x, leaf ? bend.y : bend.z, bend.zw), build.z);
+  float w = windAt(place.xz);
+  p = sway(p, w, place.w, vec4(bend.x, leaf ? bend.y : bend.z, bend.zw), build.z);
   vWorld = place.xyz + p;
   gl_Position = uViewProj * vec4(fromCamera(vWorld), 1.0);
   vCoord = coord;
@@ -223,15 +280,16 @@ void main() {
   float under = smoothstep(2.0, 13.0, roof) * (1.0 - smoothstep(0.15, 1.0, p.y / max(roof, 1.0)));
   vNormal = vec4(vec3(spin(n.xz, build.y), n.y).xzy, normal.w * (1.0 - 0.68 * under));
   vHash = build.z;
-  vLook = vec3(uLeafLook[form], place.w);
+  vLook = vec4(uLeafLook[form], place.w, leafTurn(form, w));
   vTone = leaf ? leafColour(form, place.xz, build.z) : vec3(bend.w, p.y, 0.0);
 }`;
 
-const MESH_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_LIGHT_GLSL}${BARK_GLSL}${SHADOW_GLSL}
-in vec3 vWorld, vCoord, vTone; in vec4 vNormal; flat in vec3 vLook; flat in int vLeaf; flat in float vHash;
+const MESH_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_TURN_GLSL}${BARK_GLSL}${SHADOW_GLSL}
+in vec3 vWorld, vCoord, vTone; in vec4 vNormal; flat in vec4 vLook; flat in int vLeaf; flat in float vHash;
 uniform sampler2DArray uLeafShape, uLeafInk, uLeafTilt, uBarkA, uBarkN;
 uniform vec3 uLeafMean[${LEAF_LAYERS}], uCamera;
 uniform float uFrame, uWet; uniform bool uMask;
+${TREE_LIGHT_GLSL}
 out vec4 o;
 const float SHARP = -1.5; // finer texture than the pixels need: temporal filtering sees to the rest
 void mask() {
@@ -252,7 +310,8 @@ void main() {
     vec4 t = texture(uLeafInk, vCoord, SHARP);
     vec3 tilt = texture(uLeafTilt, vCoord, SHARP).rgb;
     vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), n) + 1e-4), up = cross(n, right);
-    n = normalize(n + ((tilt.x - 0.5) * right + (tilt.y - 0.5) * up) * (vCoord.z > ${CLUSTER - 0.5} ? 3.4 : 2.6));
+    n += ((tilt.x - 0.5) * right + (tilt.y - 0.5) * up) * (vCoord.z > ${CLUSTER - 0.5} ? 3.4 : 2.6);
+    n = turnLeaf(n, vLook.w);
     albedo = pow(t.rgb, vec3(2.2)) / uLeafMean[int(vCoord.z + 0.5)] * vTone;
     ao = 0.12 + 0.88 * ao * (0.4 + 0.6 * tilt.b);
     within = mix(0.25, 1.0, smoothstep(0.3, 0.85, tilt.b)); // leaves behind stand in the shade of those in front
@@ -287,7 +346,7 @@ void main() {
     float near = nearSun(vWorld, n, eye, noise);
     sun *= vLeaf == 1 ? within * mix(0.5 * vNormal.w, 1.0, near) : near;
   }
-  if (vLeaf == 1) o = vec4(lightLeaf(albedo, n, toEye, sun, ao, vLook.xy * vec2(1.0 + uWet, 1.0), bounce), 1.0);
+  if (vLeaf == 1) o = treeLeaf(albedo, n, toEye, sun, ao, vLook.xy * vec2(1.0 + uWet, 1.0), bounce);
   else {
     vec3 direct = uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun, sky = skyLight(n, bounce) * ao;
     o = contactLight(albedo * (direct + sky), albedo * sky, albedo * direct);
@@ -355,8 +414,9 @@ void main() {
   vTone = leafColour(t.form, t.at.xz, t.h);
   vLook = uLeafLook[t.form];
   vTree = vec4(float(t.shape), t.turn, eye, t.tall);
+  // Fade the gust before the continuous canopy takes over from individual trees.
+  vShade = vec2(1.0, leafTurn(t.form, w) * (1.0 - smoothstep(1250.0, uShell.x, eye)));
   // Shade from neighbours, at the crown's foot and top, where no shadow map reaches.
-  vShade = vec2(1.0);
   if (eye > uNearReach * 0.75) {
     vec2 g = textureLod(uNormalCore, (t.at.xz - vec2(-5120.0, -7680.0)) / vec2(10240.0, 17920.0), 0.0).rg;
     vShade.x = canopySun(t.at.xz, t.tall * mix(0.35, 1.0, vUv.y), -g / sqrt(max(0.05, 1.0 - dot(g, g))), 0.5);
@@ -364,11 +424,12 @@ void main() {
   gl_Position = uViewProj * vec4(fromCamera(vWorld), 1.0);
 }`;
 
-const CARD_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_LIGHT_GLSL}${SHADOW_GLSL}${CARD_FRAGMENT_COMMON}
+const CARD_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_TURN_GLSL}${SHADOW_GLSL}${CARD_FRAGMENT_COMMON}
 in vec3 vWorld, vTone; in vec2 vUv; in vec4 vView; in vec2 vShade; flat in vec4 vTree; flat in vec2 vLook;
 uniform vec3 uCamera;
 uniform vec2 uCardRange, uShell;
 uniform float uFrame, uWet;
+${TREE_LIGHT_GLSL}
 out vec4 o;
 vec2 spin(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 void main() {
@@ -386,15 +447,20 @@ void main() {
   vec2 e = b.xy * 2.0 - 1.0;
   vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
   if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
-  n = normalize(n.xzy);
+  n = n.xzy;
   n.xz = spin(n.xz, vTree.y);
+  n = turnLeaf(n, b.a > 0.5 ? vShade.y : 0.0);
   vec3 toEye = normalize(uCamera - vWorld);
   float cloud = cloudSun(vWorld), sun = ridgeSun(vWorld.xz, vTree.w * 0.5) * cloud;
   vec3 bounce = bounceAt(vWorld.xz, cloud, uWet);
   if (sun > 0.001) sun *= eye < uNearReach ? min(nearSun(vWorld, n, eye, noise), mix(1.0, vShade.x, smoothstep(0.75, 1.0, eye / max(uNearReach, 1.0)))) : vShade.x;
   vec3 c = a.rgb * a.rgb;
-  vec3 L = b.a > 0.5 ? lightLeaf(c / 0.35 * vTone, n, toEye, sun, b.z, vLook * vec2(1.0 + uWet, 1.0), bounce) : c * (1.0 - 0.45 * uWet) * (uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun + skyLight(n, bounce) * b.z);
-  o = vec4(L, 1.0);
+  if (b.a > 0.5) o = treeLeaf(c / 0.35 * vTone, n, toEye, sun, b.z, vLook * vec2(1.0 + uWet, 1.0), bounce);
+  else {
+    vec3 albedo = c * (1.0 - 0.45 * uWet);
+    vec3 direct = uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun, sky = skyLight(n, bounce) * b.z;
+    o = shadeLeaf(albedo * direct, albedo * sky, sun);
+  }
 }`;
 
 const BAKE_VERTEX = /* glsl */ `${HEADER}
@@ -460,7 +526,7 @@ export class Trees {
     this.detail = 1; // scales the distances at which detail drops
   }
 
-  async load({ shapes, leaves }, { barkSize, frame: cell }) {
+  async load({ shapes, pollards, leaves }, { barkSize, frame: cell }) {
     const { files, textures } = this.manifest;
     const array = (data, options) => uniform(arrayTexture(data, leaves.size, leaves.layers, options));
     const bark = (kind) => loadArray(Array.from({ length: textures.bark.count }, (_, i) => files[`tex/bark-${i}-${kind}.webp`]), barkSize);
@@ -471,7 +537,7 @@ export class Trees {
       uLeafColour: uniform(FOLIAGE.map((f) => vec3(...f.leaf))), uSeen: uniform(FOLIAGE.map((f) => vec3(...f.seen))), uLeafLook: uniform(FOLIAGE.map((f) => vec2(f.gloss, f.thin))),
       ...pick('uLeaf'),
     };
-    this.shapes = shapes.map((s) => {
+    this.shapes = [...shapes, ...pollards].map((s) => {
       let wide = 0;
       let high = 0.5; // a few leaves stand above the nominal height
       const p = s.lods[0].position;
@@ -488,17 +554,16 @@ export class Trees {
       });
       return { ...s, wide, high, lods };
     });
-    this.forms = FOLIAGE.map((_, f) => {
-      const own = this.shapes.filter((s) => s.form === f);
-      const slim = own.filter((s) => s.below);
-      return { first: this.shapes.indexOf(own[0]), full: own.length - slim.length, slim: slim.length, below: slim[0]?.below ?? 0 };
-    });
+    // Close and middle meshes for the pollarded elms use the same distant
+    // crown as other avenue trees, including when rebaking at a new size.
+    this.atlasShapes = this.shapes.slice(0, shapes.length);
+    this.forms = formShapes(this.atlasShapes);
     this.bake(cell);
   }
 
   // Draws every shape from all round, in the leaf uLeaf gives it.
   bake(cell) {
-    const { renderer, shapes } = this;
+    const { renderer, atlasShapes: shapes } = this;
     const rows = Math.ceil(shapes.length / COLUMNS);
     const w = COLUMNS * AZIMUTHS * cell;
     const h = rows * ELEVATIONS * cell;
@@ -682,7 +747,7 @@ void main() { vec2 size; if (textureLod(uPictureA, pictureUv(vUv, vView.xy, vSha
     }
   }
 
-  addBlock({ x0, z0, data, starts, tall }) {
+  addBlock({ x0, z0, data, starts, tall, pollards }) {
     const buffer = new THREE.InstancedInterleavedBuffer(data, 4);
     // Bound the whole picture, even for a tilted view, using the largest
     // atlas frame of each species. See pictureCorner and the 4% atlas rim.
@@ -709,7 +774,7 @@ void main() { vec2 size; if (textureLod(uPictureA, pictureUv(vUv, vView.xy, vSha
         radius = Math.max(radius, 2 * w + 0.5 * h * shape.high);
         height = Math.max(height, h);
       }
-      this.tiles.push({ x: x0 + (t & 3) * 256, z: z0 + (t >> 2) * 256, lo: PACK.y0 + lo / PACK.ys, hi: PACK.y0 + hi / PACK.ys + 45, data, start, count, tall: tall[t], buffer, top, radius, height });
+      this.tiles.push({ x: x0 + (t & 3) * 256, z: z0 + (t >> 2) * 256, lo: PACK.y0 + lo / PACK.ys, hi: PACK.y0 + hi / PACK.ys + 45, data, start, count, tall: tall[t], buffer, top, radius, height, pollards });
     }
   }
 
@@ -766,8 +831,13 @@ void main() { vec2 size; if (textureLod(uPictureA, pictureUv(vUv, vView.xy, vSha
     const ratio = 0.05 + 0.05 * (kind >> 4);
     const { first, full, slim, below } = this.forms[out.form];
     out.shape = ratio < below - 0.01 ? first + full + ((x + z * 3) % slim) : first + ((x + z * 3) % full);
-    out.wide = (ratio * out.height) / this.shapes[out.shape].radius;
     out.turn = (((x * 11 + z * 5) % 509) / 509) * 6.28318;
+    const pollard = tile.pollards?.[i];
+    if (pollard) {
+      out.shape = this.atlasShapes.length + pollard.variant;
+      out.turn = pollard.turn;
+    }
+    out.wide = (ratio * out.height) / this.shapes[out.shape].radius;
     out.hash = ((x * 7 + z * 13) % 1021) / 1021;
     return out;
   }

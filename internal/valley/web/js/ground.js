@@ -1,3 +1,7 @@
+import { cuttingPaint, earthColour } from './roadside/cutting.js';
+import { turnoutDust } from './roadside/turnout.js';
+import { drainGLSL } from './roadside/drains.js';
+import { vergeGLSL } from './roadside/verge.js';
 // What the ground is made of: satellite colour at a distance, scanned materials
 // up close, and roads and creeks painted around the viewer at falling detail.
 import { THREE, HEADER, dataTexture, draw, loadArray, loadTexture, pass, settled, target, unbounded, uniform, vec3, vec4 } from './gpu.js';
@@ -27,6 +31,8 @@ void main() {
 
 const RIBBON_FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${HEIGHT_GLSL}${BED_GLSL}${LINES_GLSL}
 in vec3 vPos; in vec4 vRibbon;
+${vergeGLSL}
+${drainGLSL}
 uniform float uTexel; // metres
 uniform bool uRiding;
 layout(location = 0) out vec4 oKind; // asphalt, gravel, dirt, and all of them plus creek bed; concrete is asphalt and gravel both at once
@@ -96,6 +102,11 @@ void main() {
     else if (surface == 0) {
       float seal = 1.0 - smoothstep(half_ - soft, half_ + soft + 0.05, d + rag * 0.12);
       float shoulder = (1.0 - smoothstep(half_ + 0.45, half_ + 1.25 + soft, d + rag * 0.7)) * 0.92;
+      vec3 verge=roadside(vPos.xy);
+      shoulder *= 1.0 - verge.z*smoothstep(half_+0.04, half_+0.58, d+rag*0.38)*0.88;
+      if (vPos.y>1357.0 && vPos.y<1526.0 && vPos.x< -185.0 && vPos.x> -240.0 && vRibbon.x>3.2) {
+        shoulder = max(shoulder, 0.78*smoothstep(3.4,4.35,d)*(1.0-smoothstep(4.75,5.76,d+0.37*rag)));
+      }
       kind.r = seal; kind.g = (1.0 - seal) * shoulder * step(2.4, half_);
       cover = kind.r + kind.g;
       if (marks == 1 || marks == 2) paint = roadLines(marks, d, half_, along, uTexel);
@@ -108,6 +119,7 @@ void main() {
       if (surface == 1) kind.g = cover; else kind.b = cover;
     }
     w = 1.0 - smoothstep(half_ + edge.x, half_ + edge.x + edge.y, d);
+    ${cuttingPaint}
     if (marks >= 4) { // past its end, under a deck
       float left = 1.0 - smoothstep(1.0, 1.4, along);
       w *= landing(along, marks == 5); kind *= left; cover *= left;
@@ -116,6 +128,11 @@ void main() {
   // Alpha says how much of what lies beneath to replace.
   oKind = vec4(kind.rgb, cover);
   oShape = vec4(high * w, paint, water, w);
+  if (surface == 0 && abs(half_-3.2) < 0.01 && marks < 4) {
+    oShape.r += roadsideDitch(vPos.xy, vRibbon.x);
+    if (vPos.y > -755.0 && vPos.y < -669.0 && vPos.x > 175.0 && vPos.x < 245.0)
+      oShape.g = band(d, 0.07, 0.17, uTexel);
+  }
 }`;
 
 class GroundPaint {
@@ -368,6 +385,13 @@ vec4 lightSurface(vec3 albedo, vec3 n, vec3 toEye, float sun, float open, float 
 }
 `;
 
+// The same patches guide the grass blades and the colour left between them.
+export const SWARD_GLSL = /* glsl */ `
+float swardPatch(vec2 xz) {
+  return valueNoise(xz * 0.16) * 0.6 + valueNoise(xz * 0.7) * 0.4;
+}
+`;
+
 export const BRACKEN_GLSL = /* glsl */ `
 // How much of the ground bracken covers. It comes in stands, thickest in damp
 // forest; share is how much of it there is in this kind of country.
@@ -418,7 +442,8 @@ float canopySun(vec2 xz, float up, vec2 slope, float jitter) {
 const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}${HEIGHT_GLSL}${PATCH_GLSL}${PAINT_GLSL}${TREETOP_GLSL}${ROOT_GLSL}${BOUNCE_MAP_GLSL}
 uniform vec2 uShell;
 out vec4 vBounce;
-out vec2 vRoots;
+${vergeGLSL}
+out vec3 vVerge; out vec2 vRoots;
 out vec3 vWorld; out vec2 vShell; // average crown height, share of it that shows
 void main() {
   // Patches of two sizes meet only if both work out the same height there, so what is
@@ -433,7 +458,7 @@ void main() {
   float show = smoothstep(uShell.x, uShell.y, range);
   float top = show > 0.0 ? treetop(xz, clamp(log2(range / 500.0), 0.0, 5.0)) : 0.0;
   vShell = vec2(top, show);
-  vRoots = rootCover(xz);
+  vVerge=roadside(xz); vRoots = rootCover(xz);
   vBounce = textureLod(uBounce, bounceUv(xz), 0.0);
   vWorld = vec3(xz.x, h + top * show * 0.92, xz.y);
   gl_Position = uViewProj * vec4(fromCamera(vWorld), 1.0);
@@ -441,9 +466,9 @@ void main() {
 
 const FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LAMP_GLSL}${MAP_GLSL}
 uniform sampler2D uGroundMap;
-${COVER_GLSL}${PAINT_GLSL}${BOUNCE_LIGHT_GLSL}${SURFACE}${TREETOP_GLSL}${CANOPY_SUN_GLSL}${BRACKEN_GLSL}${SHADOW_GLSL}
+${COVER_GLSL}${PAINT_GLSL}${BOUNCE_LIGHT_GLSL}${SURFACE}${TREETOP_GLSL}${CANOPY_SUN_GLSL}${BRACKEN_GLSL}${SWARD_GLSL}${SHADOW_GLSL}
 in vec4 vBounce;
-in vec3 vWorld; in vec2 vShell, vRoots;
+in vec3 vWorld; in vec3 vVerge; in vec2 vShell, vRoots;
 uniform vec3 uCamera, uGroundMean[8];
 uniform vec4 uBike; // x, z, heading, clearance over the jump
 uniform float uFrontLift;
@@ -525,6 +550,10 @@ void main() {
       vec3 floorTint = clamp(sat / max(dot(sat, vec3(0.333)), 0.004), 0.6, 1.5);
       vec3 green = sat * vec3(0.82, 1.06, 0.76), straw = sat * vec3(1.13, 1.02, 0.85);
       vec3 grassColour = mix(green, straw, smoothstep(0.3, 0.72, patchy * 0.75 + broad * 0.25)) * mix(1.0, 1.45, forest);
+      vec3 verge=vVerge;
+      float greenEdge=verge.z*(1.0-smoothstep(1.0,2.0,verge.y));
+      vec3 lawn=mix(vec3(0.054,0.116,0.029),vec3(0.137,0.152,0.047),smoothstep(0.28,0.78,patchy*0.6+broad*0.4));
+      grassColour=mix(grassColour,lawn,0.8*greenEdge);
       // Tussocks and hollows, finer than the satellite sees.
       if (turf > 0.0 && footprint < 4.0) {
         float tussock = 0.5 * valueNoise(xz * 0.55 + 4.0) + 0.3 * valueNoise(xz * 1.7 + 9.0) + 0.2 * valueNoise(xz * 4.1);
@@ -586,6 +615,15 @@ void main() {
         made *= 1.0 + amount * clamp(0.65 * clumps + marks + rows, -0.61, 0.78);
         shift += 0.38 * amount * vec2(marks, clumps - rows);
       }
+      // Dry paddocks can read as soil in the survey. Keep the short growth
+      // visible on final approach, after the broad field marks fade away.
+      if (c.weight[5] > 0.0 && footprint < 0.8) {
+        float growth = swardPatch(xz);
+        float stubble = fbm(xz * 2.4, footprint * 2.4) - 0.5;
+        float cover = c.weight[5] * (1.0 - smoothstep(0.24, 0.8, footprint));
+        vec3 tufts = mix(vec3(1.08, 1.05, 1.0), vec3(0.63, 0.76, 0.54), smoothstep(0.42, 0.82, growth + 0.4 * stubble));
+        made *= mix(vec3(1.0), tufts * (1.0 + 0.76 * stubble), cover);
+      }
       // Bracken too far off to draw plant by plant.
       float share = min(0.95, 0.4 * c.weight[8] + 0.95 * c.weight[9] + 0.22 * c.weight[10] + 0.35 * c.weight[12] + 0.25 * c.weight[6] + 0.12 * c.weight[7]);
       if (share > 0.0 && eye > 30.0) {
@@ -644,7 +682,38 @@ void main() {
             r.bump *= 1.0 + clay * (0.35 - 0.7 * swept);
             gloss = max(gloss, clay * swept * (0.1 + 0.5 * uWet));
           }
-          roadColour = mix(roadColour, vec3(0.62, 0.61, 0.57), clamp(shape.g, 0.0, 1.0) * 0.85);
+          float worn = verge.z * kind.r * (1.0-smoothstep(3.0,3.6,verge.x));
+          if (xz.y < -4060.0) worn *= 0.57;
+          roadColour *= mix(vec3(1.0),vec3(0.53,0.64,0.56),worn);
+          // A darker wheel path either side of the lane centre and the
+          // oxidised margin of the seal. Keep the variation longitudinal.
+          if (worn>0.0 && footprint<1.4) {
+            float grain=valueNoise(vec2(verge.x*6.4,xz.y*.094));
+            float track=1.0-smoothstep(.085,.52,abs(abs(verge.x-1.53)-.78));
+            float edge=smoothstep(2.39,3.15,verge.x);
+            roadColour*=1.0+worn*((.09+.09*grain)*edge-.14*track+.16*(grain-.5));
+            shape.g*=.64+.34*valueNoise(xz*2.55);
+          }
+          if (xz.y>1357.0 && xz.y<1526.0 && xz.x> -240.0 && xz.x< -184.0 && verge.x>3.6) {
+            vec2 cuts=vec2(xz.y*.9,vWorld.y*4.6+xz.x*1.2);
+            float grit=.62*valueNoise(cuts*7.0)+.38*valueNoise(cuts*34.0);
+            roadColour=mix(roadColour,vec3(.129,.078,.042)*(.34+1.13*grit),kind.g*smoothstep(3.6,4.3,verge.x));
+            r.bump.x+=kind.g*(grit-.5);
+          }
+          if(xz.y> -2724.0 && xz.y< -2430.0 && xz.x>250.0 && xz.x<310.0)
+            shape.g*=0.50+0.28*valueNoise(xz*4.0);
+          roadColour = mix(roadColour, vec3(0.62, 0.61, 0.57), clamp(shape.g, 0.0, 1.0) * (0.85 - 0.59*worn));
+          ${earthColour}
+          // Finer blue-grey gravel in front of the Wandi Pub. Follow the
+          // veranda rather than colouring the shoulder beyond the fence.
+          if (kind.g > 0.0 && xz.y > -215.0 && xz.y < -166.0) {
+            vec2 apron = mat2(0.286, 0.958, -0.958, 0.286) * (xz - vec2(247.5, -192.6));
+            if (abs(apron.x) < 21.0 && apron.y > 4.3 && apron.y < 31.5) {
+              float chip = mix(0.5, valueNoise(xz * 64.0), 1.0 - smoothstep(0.02, 0.09, footprint));
+              roadColour *= mix(vec3(1.0), vec3(0.56, 0.68, 0.91) * (0.55 + chip * 0.9), kind.g);
+            }
+          }
+          ${turnoutDust}
           made = mix(made, roadColour, kind.a);
           shift = mix(shift, r.bump / max(r.weight, 1e-4), kind.a);
           kept = 1.0 - kind.a;

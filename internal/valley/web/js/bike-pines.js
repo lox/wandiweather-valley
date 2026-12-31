@@ -6,7 +6,7 @@ import { PAINT_GLSL, ROOT_GLSL } from './ground.js';
 import { chance } from './joinery.js';
 import { LEAF_LAYERS } from './leaves.js';
 import { CAST_GLSL, SHADOW_GLSL } from './shadows.js';
-import { LEAF_LIGHT_GLSL, WIND_GLSL } from './trees.js';
+import { TREE_LIGHT_GLSL, WIND_GLSL } from './trees.js';
 
 const VERTEX = /* glsl */ `${HEADER}${CAMERA_GLSL}${NOISE_GLSL}${WIND_GLSL}${PAINT_GLSL}${ROOT_GLSL}${CAST_GLSL}
 in vec3 position, detail; // surface coordinates, face (0 bark, 1 cut, 2 needles)
@@ -52,7 +52,7 @@ void main() {
   p *= height;
   if (!stump) {
     float bend = max(0.0, position.y);
-    p = sway(p, root.xz, height, vec4(bend * bend, 0.0, 0.0, vSeed), vSeed);
+    p = sway(p, windAt(root.xz), height, vec4(bend * bend, 0.0, 0.0, vSeed), vSeed);
   }
   vWorld = root.xyz + vec3(0, cut.r, 0) + p;
   #ifdef CASTING
@@ -62,13 +62,14 @@ void main() {
   #endif
 }`;
 
-const FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${LEAF_LIGHT_GLSL}${SHADOW_GLSL}
+const FRAGMENT = /* glsl */ `${HEADER}${NOISE_GLSL}${LIGHT_GLSL}${SHADOW_GLSL}
 uniform sampler2DArray uBarkA, uLeafInk;
 uniform vec3 uCamera, uLeafMean[${LEAF_LAYERS}];
 uniform float uFrame, uWet;
 in vec3 vWorld, vNormal, vDetail;
 in float vOpen;
 flat in float vSeed;
+${TREE_LIGHT_GLSL}
 out vec4 o;
 void main() {
   bool needles = vDetail.z > 1.5;
@@ -90,7 +91,7 @@ void main() {
   float cloud = cloudSun(vWorld), sun = ridgeSun(vWorld.xz, 0.3) * cloud;
   vec3 bounce = bounceAt(vWorld.xz, cloud, uWet);
   if (sun > 0.001) sun *= nearSun(vWorld, n, distance(uCamera, vWorld), noise);
-  o = vec4(lightLeaf(albedo * (1.0 - 0.36 * uWet), n, toEye, sun, vOpen, needles ? vec2(0.29, 0.33) : vec2(0.08, 0.0), bounce), 1.0);
+  o = treeLeaf(albedo * (1.0 - 0.36 * uWet), n, toEye, sun, vOpen, needles ? vec2(0.29, 0.33) : vec2(0.08, 0.0), bounce);
 }`;
 
 const MASK = /* glsl */ `${HEADER}
@@ -134,7 +135,10 @@ export function trailPines(viewer, limit) {
   g.setAttribute('detail', new THREE.BufferAttribute(new Float32Array(details), 3));
   g.setAttribute('root', new THREE.InstancedBufferAttribute(new Float32Array(4 * limit), 4).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indices);
-  const uniforms = { ...viewer.ground.material.uniforms, ...viewer.trees.shared, ...pick('uWind', 'uTime', 'uGusts') };
+  const uniforms = {
+    ...viewer.ground.material.uniforms, ...viewer.trees.shared, ...pick('uWind', 'uTime', 'uGusts'),
+    ...viewer.near.mob?.shared, ...viewer.near.moving?.shared,
+  };
   const params = { vertexShader: VERTEX, uniforms, glslVersion: THREE.GLSL3, side: THREE.DoubleSide };
   const mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({ ...params, fragmentShader: FRAGMENT }));
   mesh.caster = new THREE.Mesh(g, new THREE.RawShaderMaterial({ ...params, colorWrite: false, defines: { CASTING: 1 }, fragmentShader: MASK }));

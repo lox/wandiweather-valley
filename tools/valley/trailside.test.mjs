@@ -155,6 +155,8 @@ test('pine shoots and cut stumps stay outside the line and share the forest ligh
   const { side, viewer, rider, trail } = ride();
   viewer.trails = [trail];
   viewer.trees = { shared: { uLeafInk: {}, uBarkA: {} } };
+  viewer.near.moving = { shared: { uMovingStrength: { value: 1 } } };
+  viewer.near.mob = { shared: { uMobStrength: { value: 1 } } };
   viewer.dem = { at: (x, z) => 400 + x - z };
   side.open(null);
   Object.assign(rider, trail.at(100));
@@ -162,6 +164,11 @@ test('pine shoots and cut stumps stay outside the line and share the forest ligh
   assert.ok(side.pines?.geometry.instanceCount > 0);
   const { geometry, material } = side.pines;
   assert.equal(material.uniforms.uLeafInk, viewer.trees.shared.uLeafInk);
+  assert.match(material.vertexShader, /sway\(p, windAt\(root.xz\), height/);
+  assert.equal(side.pines.caster.material.vertexShader, material.vertexShader);
+  assert.match(material.fragmentShader, /o = treeLeaf\(/);
+  assert.equal(material.uniforms.uMovingStrength, viewer.near.moving.shared.uMovingStrength);
+  assert.equal(material.uniforms.uMobStrength, viewer.near.mob.shared.uMobStrength);
   assert.ok(viewer.near.scene.children.some(m => m.geometry === geometry));
   const { root } = geometry.attributes;
   const plants = Array.from({ length: geometry.instanceCount }, (_, i) => root.getW(i));

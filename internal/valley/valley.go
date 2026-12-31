@@ -34,7 +34,7 @@ var contentTypes = map[string]string{
 
 // site is the page and the embedded file at each address it names. Browsers and
 // Cloudflare keep a file for good, so its address holds a hash of what is in
-// it. Each recording and model file has its own hash so that a release
+// it. Each recording, thumbnail and model file has its own hash so a release
 // leaves unchanged files in the cache. Scripts import each other by
 // relative path, so they share one.
 type site struct {
@@ -46,8 +46,11 @@ var build = sync.OnceValue(func() site { return assemble(embedded) })
 
 func assemble(source fs.FS) site {
 	files := map[string]string{}
-	model := map[string]string{} // address of each file, by its name in the model
-	audio := map[string]string{} // fetched only when the listener turns sound on
+	byDir := map[string]map[string]string{
+		"model":  {},
+		"audio":  {}, // fetched only when the listener turns sound on
+		"scenes": {}, // thumbnails for the Scenes menu
+	}
 	var scripts []string
 	code := sha256.New()
 	err := fs.WalkDir(source, "web", func(name string, entry fs.DirEntry, err error) error {
@@ -56,15 +59,11 @@ func assemble(source fs.FS) site {
 		}
 		data, err := fs.ReadFile(source, name)
 		dir, file, _ := strings.Cut(strings.TrimPrefix(name, "web/"), "/")
-		if dir == "model" || dir == "audio" {
+		if addresses, ok := byDir[dir]; ok {
 			sum := sha256.Sum256(data)
 			address := "/valley/" + hex.EncodeToString(sum[:6]) + "/" + dir + "/" + file
 			files[address] = name
-			if dir == "audio" {
-				audio[file] = address
-			} else {
-				model[file] = address
-			}
+			addresses[file] = address
 		} else if path.Ext(name) == ".js" {
 			scripts = append(scripts, strings.TrimPrefix(name, "web/"))
 			code.Write([]byte(name))
@@ -89,8 +88,9 @@ func assemble(source fs.FS) site {
 	if err != nil {
 		panic("read valley manifest: " + err.Error())
 	}
-	manifest["files"] = model
-	manifest["audio"] = audio
+	manifest["files"] = byDir["model"]
+	manifest["audio"] = byDir["audio"]
+	manifest["scenes"] = byDir["scenes"]
 	var page bytes.Buffer
 	if err := template.Must(template.ParseFS(source, "web/index.html")).Execute(&page, map[string]any{"Assets": assets, "Scripts": scripts, "Manifest": manifest}); err != nil {
 		panic("render valley page: " + err.Error())

@@ -4,7 +4,7 @@ import { THREE, dataTexture, draw, pass, target, uniform, vec2, vec3, vec4 } fro
 import { clamp, lerp, smoothstep } from './maths.js';
 import { DEPTH_GLSL, EARTH_RADIUS, LIGHT_GLSL, NOISE_GLSL, pick } from './frame.js';
 import { ATMOSPHERE_GLSL } from './sky.js';
-import { CANOPY_GLSL, CLOUD_SUN_GLSL, MOB_GLSL } from './shadows.js';
+import { CANOPY_GLSL, CLOUD_SUN_GLSL, MOB_GLSL, MOVING_GLSL } from './shadows.js';
 import { HEIGHT_GLSL } from './dem.js';
 import { PAINT_GLSL } from './ground.js';
 import { CONTACT_GLSL, VISIBILITY_GLSL } from './contact.js';
@@ -55,6 +55,32 @@ uniform highp sampler3D uCloudNoise;
 uniform vec4 uCloud; // threshold, base (m), thickness (m), heaped 0..1
 uniform vec4 uCloudDrift; // x, z the pattern has moved, extinction per metre, high thin cloud
 uniform float uDirect; // direct beam through a gap in the clouds
+// x is a noise threshold. Clear sky sets it to 1, overcast to 0.20–0.22.
+bool hasLowCloud() { return uCloud.x < 0.98; }
+const float EARTH = ${EARTH_RADIUS.toFixed(1)};
+// Distance along a ray from height y to a shell at height top, both above the sea.
+float toShell(float y, float up, float top, bool far) {
+  float r = EARTH + y, b = r * up, c = (top - y) * (EARTH + top + r), k = b * b + c;
+  if (k < 0.0) return -1.0;
+  float s = sqrt(k);
+  // Avoid subtracting two Earth-sized distances for a near-vertical
+  // ray with only metres of cloud left to cross.
+  if (far) return b > 0.0 ? c / (b + s) : -b + s;
+  return b < 0.0 ? c / (b - s) : -b - s;
+}
+// For a ray starting inside or above the deck, the first cloudy segment
+// ends at the base or, on a grazing pass, back at the top.
+vec2 cloudSpan(float y, float up) {
+  float base = uCloud.y, top = base + uCloud.z;
+  float enter = y > top ? toShell(y, up, top, false) : 0.0;
+  float leave = toShell(y, up, base, false);
+  return vec2(enter, leave > 0.0 ? leave : toShell(y, up, top, true));
+}
+vec3 cloudPoint(vec3 start, vec3 dir, float t) {
+  vec3 p = start + dir * t;
+  p.y += t * t * (1.0 - dir.y * dir.y) / (2.0 * EARTH);
+  return p;
+}
 // Cloud in a cubic metre at world p, where y is height above the sea.
 float cloudAt(vec3 p, float detail) {
   float h = (p.y - uCloud.y) / uCloud.z;
@@ -78,19 +104,32 @@ float cloudAt(vec3 p, float detail) {
 }
 `;
 
-const SHADE_FILL = /* glsl */ `
-uniform vec4 uCloudSheet;
+export const CLOUD_BEAM_GLSL = /* glsl */ `${CLOUD_GLSL}
 uniform vec3 uSunDir;
+// Part of the light a cloud stops still arrives, scattered but from the same way.
+float cloudTransmission(float depth) {
+  return 0.74 * exp(-depth) + 0.26 * exp(-0.22 * depth);
+}
+`;
+
+const SHADE_FILL = /* glsl */ `${CLOUD_BEAM_GLSL}
+float cloudBeam(vec3 start, float rise) {
+  if (!hasLowCloud()) return 1.0;
+  float depth = 0.0, ds = rise / 9.0;
+  // Match the sheet's horizontal limit near the horizon. Each step
+  // still climbs its full share of the remaining cloud.
+  vec2 slope = uSunDir.xz / max(uSunDir.y, 0.05);
+  vec3 d = vec3(slope.x, 1.0, slope.y);
+  for (int k = 0; k < 9; k++) depth += cloudAt(start + d * (float(k) + 0.5) * ds, 0.0);
+  depth *= ds * uCloudDrift.z / max(uSunDir.y, 0.15);
+  return cloudTransmission(depth);
+}
+uniform vec4 uCloudSheet;
 out vec4 o;
 void main() {
   if (uDirect == 0.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec2 xz = uCloudSheet.xy + vUv / uCloudSheet.z;
-  float depth = 0.0, ds = uCloud.z / 9.0;
-  vec3 d = uSunDir / max(uSunDir.y, 0.05);
-  for (int k = 0; k < 9; k++) depth += cloudAt(vec3(xz.x, uCloud.y, xz.y) + d * (float(k) + 0.5) * ds, 0.0);
-  // Part of the light a cloud stops still arrives, scattered but from the same way.
-  depth *= ds * uCloudDrift.z / max(uSunDir.y, 0.15);
-  float light = 0.74 * exp(-depth) + 0.26 * exp(-0.22 * depth);
+  float light = cloudBeam(vec3(xz.x, uCloud.y, xz.y), uCloud.z);
   o = vec4(light * uDirect, 0.0, 0.0, 1.0);
 }`;
 
@@ -111,15 +150,7 @@ uniform vec3 uMistDrift; // metres east, up, south
 layout(location = 0) out vec4 oAir; // light added, share of the scene still seen
 layout(location = 1) out vec4 oWhere; // surface distance, inverse cloud distance, blocked sky and Sun
 ${CONTACT_GLSL}
-const float EARTH = ${EARTH_RADIUS.toFixed(1)};
 float hg(float c, float g) { return (1.0 - g * g) / (12.56637 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5)); }
-// Distance along a ray from height y to a shell at height top, both above the sea.
-float toShell(float y, float up, float top, bool far) {
-  float r = EARTH + y, b = r * up, c = (top - y) * (EARTH + top + r), k = b * b + c;
-  if (k < 0.0) return -1.0;
-  float s = sqrt(k);
-  return far ? -b + s : -b - s;
-}
 float shaded(vec3 p) {
   vec2 s = textureLod(uShadowTop, (p.xz - vec2(-30720.0, -29720.0)) / 61440.0, 0.0).rg;
   float w = 22.0 + 0.0055 * s.y;
@@ -175,11 +206,10 @@ void main() {
   // Clouds first: where they are decides how much haze lies in front of them.
   vec3 Lc = vec3(0.0); float Tc = 1.0, cloudAt_ = 0.0;
   float base = uCloud.y, top = uCloud.y + uCloud.z;
-  if (uCloud.x < 0.98) {
+  if (hasLowCloud()) {
     float t0, t1;
     if (y0 < base) { t0 = toShell(y0, up, base, true); t1 = toShell(y0, up, top, true); if (up < 0.0 && toShell(y0, up, 0.0, false) > 0.0) t0 = -1.0; }
-    else if (y0 > top) { t0 = toShell(y0, up, top, false); t1 = toShell(y0, up, base, false); if (t1 < 0.0) t1 = toShell(y0, up, top, true); }
-    else { t0 = 0.0; float a = toShell(y0, up, base, false); t1 = a > 0.0 ? a : toShell(y0, up, top, true); }
+    else { vec2 span = cloudSpan(y0, up); t0 = span.x; t1 = span.y; }
     if (t0 >= 0.0 && t0 < min(reach, 52000.0) && t1 > t0) {
       t1 = min(min(t1, reach), t0 + 16000.0);
       float n = clamp((t1 - t0) / (uCloud.z * 0.055), 10.0, uSteps), ds = (t1 - t0) / n, seenAt = 0.0, seen = 0.0;
@@ -190,7 +220,7 @@ void main() {
       vec3 skyUp = greyed(skyLight(vec3(0.0, 1.0, 0.0))), skyDown = greyed(skyLight(vec3(0.0, -1.0, 0.0)));
       for (float k = 0.0; k < n; k++) {
         float t = t0 + (k + noise) * ds;
-        vec3 p = vec3(uCamera.x, 0.0, uCamera.z) + d * t; p.y = y0 + up * t + t * t * (1.0 - up * up) / (2.0 * EARTH);
+        vec3 p = cloudPoint(uCamera, d, t);
         float s = cloudAt(p, 1.0 - smoothstep(9000.0, 24000.0, t));
         if (s <= 0.0) continue;
         s *= uCloudDrift.z;
@@ -314,6 +344,7 @@ uniform float uFarZ, uDivide;
 uniform vec2 uPick;
 ${VISIBILITY_GLSL}
 ${MOB_GLSL}
+${MOVING_GLSL}
 out vec4 o;
 // How badly air measured to one distance suits another. Sky takes the haze off again
 // that it holds already, so its air suits nothing else.
@@ -343,17 +374,25 @@ void main() {
   // Only shade the surface. The air, mist and light shafts in front of
   // it are added below. Decode the sky and direct shares from contactLight.
   bool receiver = uContacts && surface.a < 0.0 && reach < CONTACT_RANGE;
-  float visibility = 1.0;
-  if (receiver && nearest < 0.06) {
-    visibility = contactVisibility(surface.a, p, ivec2(size) - 1, reach);
+  // Terrain uses all 16 fragment samplers. Shade contactLight surfaces
+  // here. Trees and grass have already shaded their leaves in RGB.
+  bool subject = inMovingShadowRange(reach);
+  bool mob = uMobStrength > 0.0 && reach < 140.0;
+  float moving = 0.0, direct = 0.0;
+  if (surface.a < 0.0 && (subject || mob)) {
+    direct = floor(-surface.a / 32.0) / 31.0;
+    if (direct > 0.0) {
+      if (subject) {
+        // Undo the camera's curvature offset for distant receivers.
+        vec3 world = uCamera + ray;
+        world.y += dot(ray.xz, ray.xz) * ${(1 / (2 * EARTH_RADIUS)).toExponential(6)};
+        moving = movingShade(world);
+      }
+      if (mob) moving = max(moving, mobShade(uCamera + ray));
+    }
   }
-  // Terrain already uses all 16 fragment samplers. Apply the shadow
-  // here to its direct share only, without stacking a second contact.
-  if (uMobStrength > 0.0 && surface.a <= -32.0 && reach < 140.0) {
-    float direct = floor(-surface.a / 32.0) / 31.0;
-    visibility = min(visibility, 1.0 - direct * mobShade(uCamera + ray));
-  }
-  c *= visibility;
+  if (receiver && nearest < 0.06) c *= contactVisibility(surface.a, p, ivec2(size) - 1, reach, moving);
+  else c *= 1.0 - direct * moving;
   // Sky between leaves, or a twig against it, can lie between samples of the
   // other: take the air from the closest place that is like it.
   for (int r = 1; r <= 16 && nearest > 0.5; r *= 2) for (int k = 0; k < 8; k++) {
@@ -373,8 +412,12 @@ void main() {
   }
   // Clouds can hang in front of distant hills. Only exclude the same
   // foreground as the fallback above, where parallax belongs to the surface.
-  // Mark moving geometry and contact receivers separately for post.js.
-  float nearTag = surface.a > 2.5 ? -4.0 : surface.a > 1.5 ? -3.0 : receiver ? -2.0 : -1.0;
+  // A moving shadow stays on the ground. Keep the surface tag intact
+  // and store the lost light in its fractional part for temporal resolve.
+  float shadow = surface.a >= 4.0 ? surface.a - 4.0 : direct * moving;
+  float nearTag = receiver ? -2.0 : -1.0;
+  nearTag -= 0.25 * shadow;
+  if (surface.a > 1.5 && surface.a < 3.5) nearTag = surface.a > 2.5 ? -4.0 : -3.0;
   o = vec4(max(c * air.a + air.rgb, 0.0), reach < 2000.0 ? nearTag : parallax / total);
 }`;
 
@@ -394,13 +437,16 @@ export class Air {
     }
     fill.dispose();
 
-    this.cloud = { uCloudNoise: uniform(t), uCloud: uniform(vec4(1, 2000, 800, 1)), uCloudDrift: uniform(vec4(0, 0, 0.03, 0)), uDirect: uniform(1) };
+    this.cloud = {
+      uCloudNoise: uniform(t), uCloud: uniform(vec4(1, 2000, 800, 1)), uCloudDrift: uniform(vec4(0, 0, 0.03, 0)),
+      uHighDirect: uniform(1), uDirect: uniform(1),
+    };
     this.shadeAge = 1; // read the first sheet immediately
     this.shadeWait = SHADE_TIMEOUT;
     this.shadeMap = target(SHADE.size, SHADE.size, { type: THREE.UnsignedByteType });
     this.shared = shared; // uCloudShade and uCloudSheet, which every lit material holds
     shared.uCloudShade.value = this.shadeMap.texture;
-    this.shade = pass({ fragment: CLOUD_GLSL + SHADE_FILL, uniforms: { ...this.cloud, uCloudSheet: shared.uCloudSheet, ...pick('uSunDir') } });
+    this.shade = pass({ fragment: SHADE_FILL, uniforms: { ...this.cloud, uCloudSheet: shared.uCloudSheet, ...pick('uSunDir') } });
 
     this.floor = floor;
     const { data, size } = floor;
@@ -429,7 +475,7 @@ ${MARCH}`,
     this.dry = pass({ ...march, defines: { STEPS: HAZE_STEPS, DRY: 1 } });
     this.compose = pass({
       fragment: DEPTH_GLSL + COMPOSE,
-      uniforms: { ...samples, ...near.mob?.shared, ...pick('uInvViewProj', 'uDepthParams', 'uCamera', 'uFarZ'),
+      uniforms: { ...samples, ...near.mob?.shared, ...near.moving?.shared, ...pick('uInvViewProj', 'uDepthParams', 'uCamera', 'uFarZ'),
         uColour: uniform(null), uDepth: uniform(null), uAir: uniform(null), uWhere: uniform(null) },
     });
     this.divide = 2;
@@ -467,7 +513,8 @@ ${MARCH}`,
     this.cloud.uCloudDrift.value.z = density;
     this.cloud.uCloudDrift.value.w = high;
     // Even thin ice cloud dims the beam. Close the last gaps in a full deck.
-    this.cloud.uDirect.value = (1 - 0.35 * high) * smoothstep(1, 0.88, cover);
+    this.cloud.uHighDirect.value = 1 - 0.35 * high;
+    this.cloud.uDirect.value = this.cloud.uHighDirect.value * smoothstep(1, 0.88, cover);
     this.fog.value.set(fog, fogDepth, fogTop, creekMist);
     // Rain dims the view: about 6 km through 5 mm an hour.
     this.rain.value = rain > 0 ? 0.00024 * rain ** 0.63 : 0;

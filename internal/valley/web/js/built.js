@@ -75,7 +75,7 @@ vec3 room(vec3 at, vec3 way, vec2 size, float seed, out float day, out float nig
   return c;
 }
 void main() {
-  int material = int(vInfo.x + 0.5), opening = int(vInfo.y + 0.5); bool cloth = material == 12 || material == 17;
+  int material = int(vInfo.x + 0.5), opening = int(vInfo.y + 0.5); bool cloth = material == 12 || material == 17 || (material == 16 && opening == 1);
   float seed = vInfo.z / 255.0, lit = vInfo.w / 255.0, noise = dither(gl_FragCoord.xy, uFrame), eye = distance(uCamera, vWorld);
   vec3 n = normalize(vNormal), toEye = normalize(uCamera - vWorld), albedo = vTint.rgb, glow = vec3(0.0);
   vec2 uv = vUv.xy, ux = dFdx(uv), uy = dFdy(uv);
@@ -84,7 +84,7 @@ void main() {
   vec3 across = (dx * uy.y - dy * ux.y) * sign(det), down = (dy * ux.x - dx * uy.x) * sign(det);
   across /= max(length(across), 1e-9); down /= max(length(down), 1e-9);
   float cloud = cloudSun(vWorld), sun = ridgeSun(vWorld.xz, 3.0) * cloud;
-  float gloss = 0.0, ao = vTint.a * vOpen; vec2 bump = vec2(0.0); vec3 dapple = vec3(0.0);
+  float gloss = 0.0, sheen = 0.45, ao = vTint.a * vOpen; vec2 bump = vec2(0.0); vec3 dapple = vec3(0.0);
   float stain = valueNoise(uv * vec2(1.7, 0.35) + seed * 91.0);
   if (material == 0 || material == 3) { // corrugated iron, ribs running down the sheet
     float period = material == 0 ? 0.076 : 0.19, rib = seen(period, px);
@@ -99,7 +99,15 @@ void main() {
     rust *= 1.0 - lit; // unless it has a baked finish
     albedo = mix(albedo, vec3(0.19, 0.075, 0.035), rust * 0.55);
     gloss = 0.32 * (1.0 - rust);
-    if (opening == 0 && vUv.z > 1.5) { // paint flaking off a roof along its ribs, or lichen growing over it: see FLAKING in joinery.js
+    if (opening == 0 && abs(vUv.z - 4.0) < 0.01) { // patches of exposed rust: the tin shed
+      float bloom = valueNoise(uv * vec2(3.3, 2.1) + seed * 17.0);
+      float speck = mix(0.5, valueNoise(uv * vec2(36.0, 14.0) + seed * 21.0), seen(0.10, px));
+      float scale = 0.39 * streaks + 0.25 * bloom + 0.18 * speck + 0.18 * valueNoise(uv * vec2(12.5, 5.4));
+      float wear = smoothstep(vUv.w - 0.06, vUv.w + 0.06, scale);
+      vec3 oxide = mix(vec3(0.05, 0.014, 0.008), vec3(0.155, 0.054, 0.022), 0.48 * bloom + 0.52 * speck);
+      albedo = mix(albedo, oxide, wear);
+      gloss *= 1.0 - 0.95 * wear;
+    } else if (opening == 0 && vUv.z > 1.5) { // paint flaking off a roof along its ribs, or lichen growing over it: see FLAKING in joinery.js
       bool grown = vUv.z > 2.5; float patch_ = 0.4 * valueNoise(uv * vec2(1.3, 0.7) + seed * 61.0) + 0.6 * valueNoise(uv * vec2(5.3, grown ? 0.9 : 1.9) + seed * 37.0);
       float fleck = 0.6 * valueNoise(uv * vec2(13.2, grown ? 1.3 : 3.0) + seed * 23.0) + 0.4 * valueNoise(uv * vec2(31.0, grown ? 4.0 : 9.0)), soft = grown ? 0.08 : 0.025;
       albedo = mix(albedo, grown ? vec3(0.088, 0.068, 0.026) : vec3(0.52, 0.52, 0.48), (grown ? 0.8 : 0.9) * smoothstep(vUv.w - soft, vUv.w + soft, 0.45 * patch_ + 0.55 * mix(0.5, fleck, seen(0.09, px))));
@@ -129,7 +137,24 @@ void main() {
   } else if (material == 4) { // sawn timber, grain along it
     float g = valueNoise(vec2(uv.x * 1.6, uv.y * 46.0) + seed * 9.0);
     albedo *= mix(1.0, 0.7 + 0.6 * g, seen(0.03, px)) * (0.85 + 0.3 * valueNoise(uv * vec2(0.6, 7.0)));
-    if (opening == 0) { float board = fract(uv.y / 0.14); albedo *= 1.0 - 0.6 * smoothstep(0.06, 0.0, min(board, 1.0 - board)) * seen(0.14, px); }
+    if (opening == 0 && vUv.w == 0.0) { // Chinese Swing Bridge, lengthwise boards beneath wire grip
+      float crossway = uv.y - 0.5 * vUv.z, board = crossway / 0.14 + 0.5;
+      float width = length(vec2(ux.y, uy.y)), joint = min(fract(board), 1.0 - fract(board));
+      float tone = hash1(uint(floor(board) + 32.0));
+      float edge = 1.0 - smoothstep(0.01, 0.065 + width * 2.0, joint);
+      float visible = 1.0 - smoothstep(0.025, 0.077, width);
+      albedo *= mix(1.0, (0.68 + 0.64 * tone) * (1.0 - 0.62 * edge), visible);
+      bump.y = visible * (0.14 * (tone - 0.5) + 0.24 * edge * sign(fract(board) - 0.5));
+      vec2 grid = fract(vec2(uv.x + crossway, uv.x - crossway) / 0.055);
+      // Filter each diagonal over its own pixel footprint before combining the strands.
+      vec2 span = abs(ux.xx + vec2(ux.y, -ux.y)) + abs(uy.xx + vec2(uy.y, -uy.y));
+      span = max(span, vec2(1e-6));
+      vec2 off = abs(grid - 0.5) * 0.055;
+      vec2 grip = clamp((0.002 + 0.5 * span - off) / span, vec2(0.0), min(vec2(1.0), 0.004 / span));
+      float wire = 1.0 - (1.0 - grip.x) * (1.0 - grip.y);
+      albedo *= 1.0 - 0.42 * mix(0.14, wire, 1.0 - smoothstep(0.007, 0.021, px));
+      sheen += visible * (0.30 * stain - 0.34 * edge);
+    } else if (opening == 0) { float board = fract(uv.y / 0.14); albedo *= 1.0 - 0.6 * smoothstep(0.06, 0.0, min(board, 1.0 - board)) * seen(0.14, px); }
     else { // or whole, silvered by the weather with the red wood showing here and there, and cracked along the grain
       albedo *= mix(vec3(1.0), vec3(1.5, 0.92, 0.55), 0.8 * (1.0 - lit) * smoothstep(0.6, 0.95, valueNoise(uv * vec2(0.7, 5.0) + seed * 31.0)));
       albedo *= 1.0 - 0.65 * smoothstep(0.80, 0.93, valueNoise(vec2(uv.x * 1.1, uv.y * 27.0) + seed * 5.0)) * seen(0.04, px);
@@ -159,6 +184,18 @@ void main() {
     vec4 sign_ = textureGrad(uSigns, uv, ux, uy);
     if (sign_.a < 0.04 + 0.92 * noise) discard;
     if (opening == 0) albedo *= pow(sign_.rgb, vec3(2.2)); // or it is the back of one
+  } else if (material == 16 && opening == 1) {
+    float fold = valueNoise(uv * vec2(4.7, 0.72) + seed * 19.0);
+    float leaves = valueNoise(uv * 6.1 + seed * 49.0);
+    // Roll the normals smoothly over the ridge. The end caps use negative v.
+    if (uv.y >= 0.0) {
+      float angle = 1.50 * smoothstep(0.15, 3.12, min(uv.y, 6.0 - uv.y));
+      n = normalize(vec3(normalize(n.xz) * cos(angle), sin(angle)).xzy);
+    }
+    float coverage = mix(0.73, 0.49, abs(dot(n, toEye))) + 0.25 * (leaves - 0.35);
+    if (noise > coverage) discard;
+    albedo *= (0.34 + 0.38 * stain + 0.32 * fold + 0.53 * leaves) * (1.0 - 0.48 * abs(n.y));
+    bump.x = (fold - 0.5) * 0.37;
   } else if (material == 16) { // chain mesh of 3 mm wire, crossing every 50 mm: as much of it as falls within a pixel
     vec2 k = vec2(uv.x + uv.y, uv.x - uv.y) * 0.7071 / 0.05, off = (0.5 - abs(fract(k) - 0.5)) * 0.05;
     vec2 wire = mix(vec2(0.064), clamp((0.0016 + 0.5 * px - off) / px, 0.0, min(1.0, 0.0032 / px)), seen(0.05, px));
@@ -167,7 +204,9 @@ void main() {
   } else if (material == 13) glow = vec3(1.0, 0.72, 0.38) * uNightLights * 16.0;
   else if (material == 9) { // the road's own seal, carried over a bridge with its lines, and shaded as the road is
     Cover c = coverNear(vWorld.xz, px); ao = skyUnder(c); dapple = leafLight(c, sun);
-    vec3 a = pow(textureGrad(uGroundA, vec3(vWorld.xz / 2.6, 5.0), dx.xz / 2.6, dy.xz / 2.6).rgb, vec3(2.2)) / uGroundMean[5];
+    bool gravel = vUv.w == 0.0;
+    float scale = gravel ? 1.6 : 2.6;
+    vec3 a = pow(textureGrad(uGroundA, vec3(vWorld.xz / scale, gravel ? 4.0 : 5.0), dx.xz / scale, dy.xz / scale).rgb, vec3(2.2)) / (gravel ? uGroundMean[4] : uGroundMean[5]);
     albedo *= mix(vec3(dot(a, vec3(0.3, 0.55, 0.15))), a, 0.55) * mix(0.875, 1.125, valueNoise(vWorld.xz * 0.045 + 9.0));
     if (vInfo.z > 0.5) albedo = mix(albedo, vec3(0.62, 0.61, 0.57), 0.85 * roadLines(int(vInfo.z + 0.5), abs(uv.x - vUv.w), vUv.z, uv.y, px));
   }
@@ -227,7 +266,7 @@ void main() {
   vec3 under = skyLight(n, bounce); albedo *= mix(vec3(1.0), dot(under, vec3(0.3, 0.5, 0.2)) / max(under, vec3(1e-6)), 0.6 * max(-n.y, 0.0));
   glow += albedo * vec3(1.0, 0.60, 0.29) * uNightLights * vLamp;
   if (cloth) glow += albedo * 0.4 * (uSunLight / PI * max(-dot(n, uSunDir), 0.0) * sun + skyLight(-n, bounce)); // light comes through cloth
-  o = lightSurface(albedo, n, toEye, sun, ao, gloss, uWet * 0.45 * max(n.y, 0.0), bounce, albedo * dapple + glow);
+  o = lightSurface(albedo, n, toEye, sun, ao, gloss, uWet * sheen * max(n.y, 0.0), bounce, albedo * dapple + glow);
 }`;
 
 const THIN_COMMON = /* glsl */ `
@@ -260,14 +299,14 @@ void main() {
   float up, r;
   int k = int(position.z + 0.5);
   if (CABLE) { up = 0.0; r = kind; }
-  else if (kind < 0.5) { up = k == 0 ? 0.24 : k == 1 ? 0.45 : k == 2 ? 0.67 : k == 3 ? 0.90 : 1.12; r = 0.0022; }
+  else if (kind < 0.5) { up = k == 0 ? 0.24 : k == 1 ? 0.45 : k == 2 ? 0.67 : k == 3 ? 0.90 : 1.12; r = kind < -0.5 ? 0.0052 : 0.0022; }
   else { up = k == 0 ? 1.0 : k == 1 ? 1.9 : 2.9; r = k > 2 ? 0.0 : 0.002; }
   vec3 a = fromCamera(from + vec3(0.0, up, 0.0)), b = fromCamera(to + vec3(0.0, up, 0.0)), p = mix(a, b, position.x);
   float eye = length(p), least = 0.55 * eye / uPerRadian;
   vShow = vec3(min(1.0, r / least) * 1.3 * (1.0 - smoothstep(uRange.x, uRange.y, eye)), position.x * distance(from, to), position.y);
   vec3 side = normalize(cross(b - a, p) + 1e-6);
   p += side * position.y * max(r, least);
-  vWorld = p + uCamera; vNormal = -p / eye + side * position.y * 1.5 + vec3(0.0, 0.3, 0.0); vKind = CABLE ? 9 : 8; vUp = 1.0;
+  vWorld = p + uCamera; vNormal = -p / eye + side * position.y * 1.5 + vec3(0.0, 0.3, 0.0); vKind = CABLE ? 9 : kind < -0.5 ? 10 : 8; vUp = 1.0;
   gl_Position = r <= 0.0 ? vec4(0.0, 0.0, -9.0, 1.0) : uViewProj * vec4(p, 1.0);
 }`;
 
@@ -282,7 +321,7 @@ void main() {
   if (vKind == 0 || vKind == 2) albedo = vec3(0.185, 0.155, 0.125) * (0.7 + 0.6 * valueNoise(vec2(vWorld.x * 30.0 + vWorld.z * 30.0, vWorld.y * 3.0)));
   else if (vKind == 1) albedo = vec3(0.055, 0.05, 0.045);
   else if (vKind == 3) albedo = vUp > 0.78 && vUp < 0.88 ? vec3(0.45, 0.02, 0.015) : vec3(0.68);
-  else if (vKind == 9) albedo *= 1.0 - 0.6 * smoothstep(0.3, 0.9, sin((vShow.y / 0.034 + 0.45 * vShow.z) * 6.2832)) * smoothstep(0.014, 0.005, fwidth(vShow.y));
+  else if (vKind == 10) albedo = vec3(0.044,0.048,0.042); else if (vKind == 9) albedo *= 1.0 - 0.6 * smoothstep(0.3, 0.9, sin((vShow.y / 0.034 + 0.45 * vShow.z) * 6.2832)) * smoothstep(0.014, 0.005, fwidth(vShow.y));
   float sun = ridgeSun(vWorld.xz, 1.0) * cloudSun(vWorld);
   if (sun > 0.001) sun *= nearSun(vWorld, n, distance(uCamera, vWorld), noise);
   vec3 direct = uSunLight / PI * max(dot(n, uSunDir), 0.0) * sun, sky = skyLight(n) * (0.55 + 0.45 * vUp);
@@ -291,6 +330,8 @@ void main() {
 }`;
 
 const REACH = { posts: 300, wires: 130 };
+
+const localMonth = new Intl.DateTimeFormat('en-AU', { month: 'numeric', timeZone: 'Australia/Melbourne' });
 
 export class Built {
   constructor({ solids, tiles, cables }, signs, shared) {
@@ -304,7 +345,7 @@ export class Built {
     const cast = material(`${HEADER}${CAST_GLSL}\nin vec3 position; in vec4 tint; void main() { gl_Position = tint.a * 255.0 > 15.5 ? vec4(0.0, 0.0, -9.0, 1.0) : castPosition(position); }`, // all but chain mesh and windsocks
       `${HEADER}\nout vec4 o; void main() { o = vec4(1.0); }`);
     cast.colorWrite = false;
-    this.blocks = solids.map(({ reach, position, normal, uv, tint, info, index }) => {
+    this.blocks = solids.map(({ reach, nets, position, normal, uv, tint, info, index }) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(position, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
@@ -320,7 +361,7 @@ export class Built {
       mesh.frustumCulled = shade.frustumCulled = false;
       this.group.add(mesh);
       this.casters.add(shade);
-      return { reach, box, mesh, shade };
+      return { reach, box, mesh, shade, nets };
     });
 
     // A post: four sides and a top, one unit tall.
@@ -372,13 +413,20 @@ export class Built {
     if (cables.length) instanced(cables, 7, ends, { attributes: { position: one.position }, index: one.index }, hung);
   }
 
+  // Approximate the covering period from after blossom through most of
+  // harvest. The posts and wires remain visible throughout the year.
+  setDate(ms) {
+    const month = Number(localMonth.format(ms));
+    this.nets = month >= 11 || month <= 5 ? 'spread' : 'gathered';
+  }
+
   select(eye, frustum, clearance, perRadian) {
     this.perRadian.value = perRadian;
     const box = new THREE.Box3();
-    for (const { box: b, mesh, reach } of this.blocks) {
+    for (const { box: b, mesh, reach, nets } of this.blocks) {
       box.copy(b).translate(new THREE.Vector3(-eye.x, -eye.y, -eye.z));
       box.min.y -= 12;
-      mesh.visible = box.distanceToPoint(new THREE.Vector3()) < reach && frustum.intersectsBox(box);
+      mesh.visible = (!nets || this.nets === nets) && box.distanceToPoint(new THREE.Vector3()) < reach && frustum.intersectsBox(box);
     }
     for (const t of this.tiles) {
       const d = Math.hypot(Math.max(0, Math.abs(t.x - eye.x) - 128), Math.max(0, Math.abs(t.z - eye.z) - 128), clearance);
@@ -388,6 +436,8 @@ export class Built {
   }
 
   cast({ centre, radius }) {
-    for (const { box, shade, reach } of this.blocks) shade.visible = box.distanceToPoint(centre) < Math.min(radius * 1.6, reach);
+    for (const { box, shade, reach, nets } of this.blocks) {
+      shade.visible = (!nets || this.nets === nets) && box.distanceToPoint(centre) < Math.min(radius * 1.6, reach);
+    }
   }
 }
