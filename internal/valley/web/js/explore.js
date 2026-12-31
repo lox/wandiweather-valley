@@ -232,27 +232,34 @@ export class Explorer extends EventTarget {
 
   startRide(trail = null, assist = true, start) {
     const entry = !trail && !start ? this.rideEntry() : null;
+    // Capture a running or landed pilot's position before closing the wing.
+    const from = start ?? this.rider ?? entry ?? this.pilot;
     this.leave();
     if (this.pilot) this.setMode('fly');
     this.release();
     this.velocity.fill(0);
     this.turn.fill(0);
     this.fall = 0;
+    // The old rider's height must not decide which deck a new start can reach.
+    this.rider = null;
     if (trail) {
       this.rider = new Rider(trail, assist, { ground: bikeGround(this, trail) });
     } else {
-      // Keep the player at the pilot or rider, independent of camera view.
       const { camera, yaw } = this.viewer;
-      const from = start ?? this.rider ?? entry ?? camera.position;
+      const { x, z, heading = yaw } = from ?? camera.position;
       const race = start?.race;
-      const ground = bikeGround(this, race?.trail);
+      // A previous course can still own the height at a junction until
+      // RideView opens. Don't mount on its cached shoulder in the meantime.
+      const { paint } = this.viewer.ground;
+      if ((paint.trail ?? null) !== (race?.trail.paint ?? null)) paint.invalidate?.();
+      const ground = bikeGround(this, race?.trail, from?.y ?? camera.position.y - EYE);
       const bump = point => {
         point.x = clamp(point.x, LAND.x0, LAND.x1);
         point.z = clamp(point.z, LAND.z0, LAND.z1);
         this.bump(point, true);
       };
-      const y = Math.max(ground(from.x, from.z), entry?.y ?? -Infinity);
-      const origin = { x: from.x, z: from.z, y: y + 1, heading: from.heading ?? yaw, ground, bump, race };
+      const y = Math.max(ground(x, z), entry?.y ?? -Infinity);
+      const origin = { x, z, y: y + 1, heading, ground, bump, race };
       bump(origin);
       this.rider = new Rider(null, false, origin);
       if (entry) this.rider.dropIn(entry);

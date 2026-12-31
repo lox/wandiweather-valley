@@ -450,6 +450,52 @@ test('a free ride samples the surface under the wheels until the rider dismounts
   assert.equal(paint.waterDepth(0, 0), 0);
 });
 
+test('switching from Time trial to Free ride here refreshes the height at a junction without moving', async () => {
+  const gpu = renderer(), { paint } = ground(gpu);
+  const bike = { x: 0, z: 0 }, trail = {};
+  gpu.readRenderTargetPixelsAsync = async (rt, x, z, w, h, values) => {
+    gpu.reads++;
+    values.fill(THREE.DataUtils.toHalfFloat(trail.renderOrder === 1 ? 1 : 2));
+  };
+  const frame = async () => {
+    paint.update(bike);
+    paint.readLift(0, 0);
+    await new Promise(setImmediate);
+  };
+  paint.selectTrail(trail, bike);
+  await frame();
+  assert.equal(paint.lift(0, 0), 1);
+  paint.selectTrail(null, bike);
+  assert.equal(paint.shape(0, 0, 0), undefined, 'the old shoulder cannot guide the tyres');
+  await frame();
+  assert.equal(paint.lift(0, 0), 2);
+  await frame();
+  assert.equal(gpu.reads, 2, 'reuse resumes on the new surface');
+});
+
+test('a delayed height read from another trail cannot overwrite the current junction', async () => {
+  const gpu = renderer(), { paint } = ground(gpu);
+  const bike = { x: 0, z: 0 }, pending = [];
+  gpu.readRenderTargetPixelsAsync = (rt, x, z, w, h, values) => new Promise(resolve => {
+    pending.push(height => {
+      values.fill(THREE.DataUtils.toHalfFloat(height));
+      resolve();
+    });
+  });
+  for (const trail of [{}, {}]) {
+    paint.selectTrail(trail, bike);
+    paint.update(bike);
+    paint.readLift(0, 0);
+  }
+  assert.equal(pending.length, 2, 'new surface can be read while the earlier read finishes');
+  pending[1](2);
+  await new Promise(setImmediate);
+  assert.equal(paint.lift(0, 0), 2);
+  pending[0](1);
+  await new Promise(setImmediate);
+  assert.equal(paint.lift(0, 0), 2);
+});
+
 test('a fast free ride keeps the chase eye, tyres and forward sightline on the road during delayed reads', async () => {
   const gpu = renderer(), { paint } = ground(gpu);
   const bike = { x: 0, z: 0 };

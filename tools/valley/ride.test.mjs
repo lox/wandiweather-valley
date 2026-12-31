@@ -71,6 +71,20 @@ test('Time trial keeps the selected terrain and both gates with full Free ride s
   assert.ok(p.x < -0.1 && p.heading < -0.2 && p.race.distance > 0);
 });
 
+test('mounting onto a different trail surface retires the previous read before the first tyre sample', () => {
+  const e = visitor();
+  e.viewer.camera.position.set(0, 421.7, 0);
+  e.mode = 'walk';
+  const paint = e.viewer.ground.paint;
+  paint.trail = {};
+  let cachedLift = 5;
+  paint.lift = () => cachedLift;
+  paint.invalidate = () => { cachedLift = 0; };
+  paint.selectTrail = mesh => { paint.trail = mesh; };
+  e.startRide();
+  assert.equal(e.rider.y, 420);
+});
+
 test('Space belongs to a focused button, link or dialog, then preloads a hop when the canvas regains focus', () => {
   const e = visitor();
   e.startRide(trail);
@@ -175,6 +189,40 @@ test('Bike mounts at the current location without a trail, and leaving Bike reta
   e.land();
   assert.equal(e.viewer.camera.position.x, x);
   assert.equal(e.viewer.camera.position.z, z);
+});
+
+test('Walk, low Fly and a running pilot mount on their side of a bridge deck', () => {
+  // A deck within a step of the camera is still well above the feet.
+  const deck = 422.4;
+  for (const mode of ['walk', 'fly', 'run']) {
+    for (const feet of [420, deck]) {
+      const e = visitor();
+      e.viewer.decks = [-5, deck, 0, 5, deck, 0, 2];
+      e.viewer.camera.position.set(0, feet + 1.7, 0);
+      if (mode === 'walk') e.setMode('walk');
+      if (mode === 'run') e.startGlide(true);
+      e.startRide();
+      assert.equal(e.rider.y, feet, `${mode} at ${feet} m`);
+      assert.ok(!e.rider.airborne);
+      assert.equal(e.rider.ground(0, 0), feet);
+    }
+  }
+});
+
+test('a drop from Glide beneath a bridge and a new start above it use the new feet height', () => {
+  const e = visitor();
+  e.viewer.decks = [-5, 425, 0, 5, 425, 0, 2];
+  e.viewer.camera.position.set(0, 500, 0);
+  e.startGlide();
+  Object.assign(e.pilot, { x: 0, y: 421, z: 0, forwardSpeed: 1, climb: -1 });
+  e.startRide();
+  assert.equal(e.rider.y, 421);
+  assert.equal(e.rider.height, 1);
+  assert.equal(e.rider.ground(0, 0), 420);
+  e.startRide(null, false, { x: 0, y: 425, z: 0, heading: 0 });
+  assert.equal(e.rider.y, 425, 'an explicit start supersedes the previous rider');
+  e.rider.y = 420;
+  assert.equal(e.rider.ground(0, 0), 420, 'the moving rider now determines deck access');
 });
 
 test('switching from Fly drops the bike at the feet, coasting into the landing without a pedal stroke', () => {

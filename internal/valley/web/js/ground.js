@@ -181,18 +181,26 @@ class GroundPaint {
     }
     mesh.frustumCulled = false;
     this.scene.add(mesh);
-    for (const w of this.windows) w.x = NaN;
+    this.invalidate();
     return mesh;
+  }
+
+  // A change to the painted surface also retires any in-flight read and
+  // its buffer. A new read can start immediately, even at the same spot.
+  invalidate() {
+    for (const w of this.windows) w.x = NaN;
+    this.patch = this.reading = this.spare = null;
   }
 
   // Where two trails meet, the selected run owns the height at the junction.
   selectTrail(mesh, rider = null) {
+    if (mesh === this.trail && rider === this.rider) return;
     this.rider = rider;
     this.material.uniforms.uRiding.value = Boolean(mesh || rider);
     if (this.trail) this.trail.renderOrder = 0;
     this.trail = mesh;
     if (mesh) mesh.renderOrder = 1;
-    for (const w of this.windows) w.x = NaN;
+    this.invalidate();
   }
 
   // How far roads and creeks raise or lower the ground at a point.
@@ -235,14 +243,18 @@ class GroundPaint {
     const top = cz - 64 + corner[1] * cell;
     const reuse = size * cell / (this.rider ? 8 : 4);
     if (this.patch?.size === size && Math.max(Math.abs(left - this.patch.window[0]), Math.abs(top - this.patch.window[1])) <= reuse) return;
-    this.reading = true;
     // Keep sampling the last complete patch until the new one arrives.
     // Reuse the two larger bike buffers for the duration of the ride.
     const values = (this.rider && this.spare) || new Uint16Array(size * size * 4);
+    const patch = { window: [left, top], values, size };
+    this.reading = patch;
     this.renderer.readRenderTargetPixelsAsync(this.rt, corner[0], corner[1], size, size, values, undefined, 1).then(() => {
+      if (this.reading !== patch) return;
       this.spare = size === RIDE_PATCH_SIZE && this.patch?.size === size ? this.patch.values : null;
-      this.patch = { window: [left, top], values, size };
-    }).finally(() => { this.reading = false; });
+      this.patch = patch;
+    }).finally(() => {
+      if (this.reading === patch) this.reading = null;
+    });
   }
 
   // Repaints any level the eye has moved away from the middle of.

@@ -126,14 +126,14 @@ function onTrail(tile, x, z, selected, out) {
   return Boolean(chosen);
 }
 
-export function bikeGround(explorer, selected) {
+export function bikeGround(explorer, selected, mountFeet = Infinity) {
   const { viewer } = explorer;
   const { dem, ground: { paint }, meadow } = viewer;
   if (!grids.has(viewer)) grids.set(viewer, index(viewer));
   const { grid, roads, bridges } = grids.get(viewer), hit = {};
   const terrain = (x, z) => dem.at(x, z) + paint.lift(x, z);
   function deck(tile, x, z) {
-    const limit = (explorer.rider?.y ?? Infinity) + 0.9;
+    const limit = (explorer.rider?.y ?? mountFeet) + 0.9;
     let top = -Infinity;
     for (const s of tile.deck) {
       const dx = x - s.x, dz = z - s.z;
