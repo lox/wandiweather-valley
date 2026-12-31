@@ -26,6 +26,7 @@ function progress({ samples, step, start }, distance, x, z) {
 export class TimeTrial {
   constructor(trail) {
     this.trail = trail;
+    this.elapsed = 0;
     this.reset(trail.start);
   }
 

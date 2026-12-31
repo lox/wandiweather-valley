@@ -108,7 +108,7 @@ export class Rider {
     this.mount(trail?.start ?? 0);
   }
 
-  get time() { return this.ticks * DT; }
+  get time() { return this.timed ? this.race.elapsed : this.ticks * DT; }
   get timed() { return Boolean(this.race && !this.practice); }
 
   rejoin() {
@@ -554,7 +554,7 @@ export class Rider {
     }
   }
 
-  update(dt, input, weather) {
+  update(dt, input, weather, elapsed = dt) {
     if (this.finished || this.paused) return;
     if (input.ahead > 0 || (!this.course && input.ahead < -0.25)) this.started = true;
     if (!this.started && this.course) return;
@@ -567,6 +567,9 @@ export class Rider {
         this.finished = true;
       }
     }
+    // Wall time keeps running through a render stall even when physics
+    // is capped. Stop at the crossing tick, excluding unused simulation time.
+    if (this.timed) this.race.elapsed += elapsed - (this.finished ? Math.max(0, this.pending) : 0);
   }
 
   step({ ahead, aside, preload, tuck, dab, lift }, { wind, wet }) {

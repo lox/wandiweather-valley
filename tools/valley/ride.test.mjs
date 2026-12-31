@@ -71,6 +71,26 @@ test('Time trial keeps the selected terrain and both gates with full Free ride s
   assert.ok(p.x < -0.1 && p.heading < -0.2 && p.race.distance > 0);
 });
 
+test('a five FPS time trial counts active seconds while physics is capped at 100 ms', () => {
+  const e = visitor();
+  e.startRide(null, false, { ...trail.at(trail.start), race: new TimeTrial(trail) });
+  const p = e.rider;
+  e.update(0.1, weather, 4);
+  assert.equal(p.time, 0, 'waiting at the gate');
+  e.held.add('ahead');
+  for (let i = 0; i < 5; i++) e.update(0.1, weather, 0.2);
+  assert.equal(p.ticks, 60, 'only half a second of simulation');
+  assert.equal(p.time, 1);
+  p.paused = true;
+  e.update(0.1, weather, 7);
+  assert.equal(p.time, 1);
+  p.paused = false;
+  p.rejoin();
+  e.held.clear();
+  e.update(0.1, weather, 0.75);
+  assert.equal(p.time, 1.75, 'stall after rejoining still counts');
+});
+
 test('mounting onto a different trail surface retires the previous read before the first tyre sample', () => {
   const e = visitor();
   e.viewer.camera.position.set(0, 421.7, 0);

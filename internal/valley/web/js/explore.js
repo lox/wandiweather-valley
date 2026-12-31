@@ -551,7 +551,7 @@ export class Explorer extends EventTarget {
     });
   }
 
-  update(dt, air) {
+  update(dt, air, elapsed = dt) {
     if (this.pilot) return this.soar(dt, air);
     if (this.rider) {
       const { rider, held } = this;
@@ -559,7 +559,7 @@ export class Explorer extends EventTarget {
       const ahead = held.has('back') ? -1 : pedal;
       const tuck = held.has('fast') && !ahead && !aside;
       const shift = held.has('fast') || held.has('dab');
-      rider.update(dt, { ahead, aside, preload: held.has('up'), tuck, dab: shift && aside !== 0, lift: shift }, air);
+      rider.update(dt, { ahead, aside, preload: held.has('up'), tuck, dab: shift && aside !== 0, lift: shift }, air, elapsed);
       this.rideView.follow(rider, rider.paused || rider.finished ? 0 : dt, this.calm.matches, air.wet);
       return;
     }

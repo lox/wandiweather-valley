@@ -61,12 +61,12 @@ test('a marker takes the run out of time trials, including when finishing withou
   assert.equal(recordRun(best, guided), null);
   const ground = Object.assign(() => 420, { roughness: () => 0.2 });
   const timed = new Rider(null, false, { ...trail.at(0), ground, race: new TimeTrial(trail) });
-  timed.ticks = 3600;
+  timed.race.elapsed = 30;
   assert.equal(recordRun(best, timed), null);
   assert.equal(best.size, 0);
   timed.finished = true;
   assert.equal(recordRun(best, timed), 30);
-  timed.ticks += 500;
+  timed.race.elapsed += 4;
   assert.equal(recordRun(best, timed), 30);
   new Practice(timed, { wind: [0, 0] }, 100);
   assert.equal(recordRun(best, timed), null);

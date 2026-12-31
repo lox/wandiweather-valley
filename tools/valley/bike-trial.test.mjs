@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
+import { Rider } from '../../internal/valley/web/js/downhill.js';
+import { recordRun } from '../../internal/valley/web/js/bike-practice.js';
 import { TimeTrial } from '../../internal/valley/web/js/bike-trial.js';
 import { mysticTrails, Trail } from '../../internal/valley/web/js/singletrack.js';
 
@@ -84,4 +86,26 @@ test('retrying an off-centre marker next to the finish preserves the actual cros
   rider.z -= 0.2;
   assert.equal(trial.update(rider), false, 'the rider still missed the post');
   assert.ok(trial.offCourse && trial.distance === distance);
+});
+
+test('the clock stops at the finish tick and credits a sub-frame start only once', () => {
+  const race = new TimeTrial(straight);
+  const entry = straight.at(0);
+  const ground = Object.assign(() => entry.y, { roughness: () => 0 });
+  const rider = new Rider(null, false, { ...entry, race, ground });
+  const pedal = { ahead: 1, aside: 0 };
+  const air = { wet: 0, wind: [0, 0] };
+  rider.update(0.003, pedal, air);
+  assert.equal(rider.time, 0.003);
+  rider.update(0.097, pedal, air, 0.497);
+  assert.equal(rider.time, 0.5);
+  rider.z = -straight.length + 0.01;
+  rider.speed = 10;
+  race.reset(straight.length - 0.01, rider);
+  rider.update(0.1, pedal, air);
+  assert.ok(rider.finished);
+  assert.ok(Math.abs(rider.time - (0.5 + 1 / 120)) < 1e-9);
+  const result = recordRun(new Map(), rider);
+  rider.update(0.1, pedal, air, 6);
+  assert.equal(rider.time, result);
 });

@@ -641,10 +641,15 @@ async function boot() {
     }
   }
   let last = performance.now();
+  // Browsers may skip every animation frame between hiding and returning.
+  document.addEventListener('visibilitychange', () => {
+    if (explorer.rider) last = performance.now();
+  });
   let told = 0;
   const loop = (now) => {
     requestAnimationFrame(loop);
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const elapsed = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, elapsed);
     last = now;
     if (!preview.scene && !fixedWeather()) {
       // Check for a scrub before playback advances the clock. At 15 FPS
@@ -661,7 +666,7 @@ async function boot() {
     const air = { ...state, thermals: viewer.thermals, gusts: drill ? landing.gusts : viewer.blow(dt) };
     if (!paused) {
       if (drill) landing.advance(dt);
-      else explorer.update(dt, air);
+      else explorer.update(dt, air, elapsed);
     }
     if (explorer.rider) {
       explorer.rider.suspended = Boolean(paused);
