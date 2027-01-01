@@ -78,6 +78,26 @@ test('finish requires a forward crossing between the posts, even when the next t
   assert.ok(move(limit + 0.1, 0.15), 'crossed the line inside the post');
 });
 
+test('a curved finish counts a crossing after the bike projects to the end near one post', () => {
+  const trail = new Trail({ points: [[0, 0, 410], [0, -20, 408], [1, -21, 407.8]], half: 1.2, rough: 0, bank: 0 });
+  const trial = new TimeTrial(trail);
+  // Ride parallel to the gate normal, 13 cm inside the right post.
+  // The last half-metre of centreline bends further right than the gate.
+  const line = trail.at(trail.length, trail.samples.at(-1).half + 0.25);
+  const point = past => ({
+    x: line.x + past * Math.sin(line.heading),
+    z: line.z - past * Math.cos(line.heading),
+  });
+  trial.reset(trail.length - 0.2, point(-0.2));
+  assert.equal(trial.update(point(-0.05)), false);
+  assert.equal(trial.distance, trail.length, 'projection reaches the endpoint before the gate');
+  assert.equal(trial.update(point(0.05)), true);
+  assert.equal(trial.update(point(-0.05)), false);
+  assert.equal(trial.update(point(0.05)), false, 'one finish per run');
+  trial.reset(trail.length, point(-0.05));
+  assert.equal(trial.update(point(0.05)), true, 'retry from a marker just short of the gate');
+});
+
 test('retrying an off-centre marker next to the finish preserves the actual crossing point', () => {
   const trial = new TimeTrial(straight);
   const distance = straight.length - 0.05;

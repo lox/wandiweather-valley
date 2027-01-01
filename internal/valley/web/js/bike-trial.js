@@ -32,6 +32,7 @@ export class TimeTrial {
 
   reset(distance, point = this.trail.at(distance)) {
     this.distance = distance;
+    this.finished = false;
     this.offCourse = false;
     this.x = point.x;
     this.z = point.z;
@@ -39,7 +40,9 @@ export class TimeTrial {
 
   update({ x, z }) {
     const { trail, distance } = this;
-    if (distance === trail.length) return false;
+    // On a bend the nearest point can be the endpoint before the bike
+    // crosses the gate. Only a crossing between the posts ends the run.
+    if (this.finished) return false;
     const previousX = this.x, previousZ = this.z;
     this.x = x;
     this.z = z;
@@ -60,6 +63,7 @@ export class TimeTrial {
           const offset = (lerp(previousX, x, t) - gate.x) * cos + (lerp(previousZ, z, t) - gate.z) * sin;
           if (Math.abs(offset) <= gate.half + 0.38) {
             this.distance = trail.length;
+            this.finished = true;
             return true;
           }
         }
