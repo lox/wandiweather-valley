@@ -76,6 +76,7 @@ export function bikePanel(explorer, onStart, page = document) {
   const scores = new Map();
   let weather, time, entrySpeed, lastLine, markerLine;
   let assist = true, selection = 'free', showingRejoin = false;
+  let conditions = 'valley';
 
   function start(trail, mode, here) {
     dialog.close();
@@ -92,10 +93,15 @@ export function bikePanel(explorer, onStart, page = document) {
     $('bike-line').className = 'cond ' + (p.course?.grade ?? 'free');
     say('bike-line', p.course?.name ?? 'Free ride');
     say('new-run', p.course ? 'New run' : 'End practice');
-    onStart($('bike-weather').value);
+    onStart(conditions);
     $('view').focus();
   }
 
+  // Only choosing a trailhead or Free ride here confirms the weather.
+  const choose = trail => {
+    conditions = $('bike-weather').value;
+    start(trail, selection);
+  };
   for (const t of viewer.trails) {
     const row = page.createElement('li');
     const button = page.createElement('button');
@@ -109,7 +115,7 @@ export function bikePanel(explorer, onStart, page = document) {
     score.textContent = grades[t.grade];
     scores.set(t.id, score);
     button.append(description, score);
-    button.addEventListener('click', () => start(t, selection));
+    button.addEventListener('click', () => choose(t));
     row.append(button);
     $('trail-list').append(row);
   }
@@ -139,12 +145,13 @@ export function bikePanel(explorer, onStart, page = document) {
   };
   const games = () => {
     explorer.release();
+    $('bike-weather').value = conditions;
     select(explorer.rider.race ? 'timed' : explorer.rider.trail ? 'follow' : 'free');
     dialog.showModal();
   };
   $('bike').addEventListener('click', () => explorer.rider ? games() : open());
   $('bike-games').addEventListener('click', games);
-  $('bike-here').addEventListener('click', () => open());
+  $('bike-here').addEventListener('click', () => choose());
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
   // Native dialogs restore focus to their opener. The next Space belongs
   // to the bike even when the last thing clicked was Help or the mixer.

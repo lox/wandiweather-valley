@@ -4,6 +4,8 @@ import { Rider } from '../../internal/valley/web/js/downhill.js';
 import { Trail } from '../../internal/valley/web/js/singletrack.js';
 import { Practice, recordRun } from '../../internal/valley/web/js/bike-practice.js';
 import { TimeTrial } from '../../internal/valley/web/js/bike-trial.js';
+import { practiceWeather } from '../../internal/valley/web/js/weather.js';
+import { SEASONS } from '../../internal/valley/web/js/places.js';
 
 const trail = new Trail({ id: 'test', points: [[0, 0, 420], [0, -90, 410], [5, -180, 405]], half: 1.4, rough: 0.2, bank: 0.4 });
 function session() {
@@ -13,6 +15,27 @@ function session() {
   const practice = new Practice(rider, state, 1234);
   return { rider, state, practice };
 }
+
+test('a bike preset uses 2 pm Melbourne time in the selected season, including across daylight saving', () => {
+  let sunTime;
+  const sky = { sun(ms) { sunTime = ms; return { altitude: 40 }; } };
+  const original = practiceWeather(sky);
+  assert.equal(original.time, Date.parse('2026-12-27T14:00:00+11:00'));
+  for (const { id, day: [m, d] } of SEASONS) {
+    const state = practiceWeather(sky, false, [m, d]);
+    const expected = Date.UTC(2026, m - 1, d, ['winter', 'autumn'].includes(id) ? 4 : 3);
+    assert.equal(state.time, expected, id);
+    assert.equal(sunTime, expected, 'weather and foliage use the same date');
+    assert.deepEqual(state.wind, original.wind);
+    assert.equal(state.wet, 0);
+    state.wet = 0.95;
+    const { rider } = session();
+    const marker = new Practice(rider, state, state.time);
+    marker.retry();
+    assert.equal(marker.weather.time, expected);
+    assert.equal(marker.weather.wet, 0.95);
+  }
+});
 
 test('retries restore the rolling entry, weather and line exactly, independent of subsequent inputs', () => {
   const { rider, state, practice } = session();

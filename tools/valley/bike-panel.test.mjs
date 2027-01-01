@@ -5,7 +5,7 @@ import { Rider } from '../../internal/valley/web/js/downhill.js';
 import { LOW_START, START } from '../../internal/valley/web/js/places.js';
 import { Trail } from '../../internal/valley/web/js/singletrack.js';
 
-function ride(mode = 'timed') {
+function ride(mode = 'timed', onStart = () => {}) {
   const nodes = new Map();
   const make = () => ({
     style: {}, children: [], append(...children) { this.children.push(...children); },
@@ -29,7 +29,8 @@ function ride(mode = 'timed') {
     takeOff() { this.rider = null; },
   };
   const weather = { wind: [1, 2], wet: 0.82 };
-  const panel = bikePanel(explorer, () => {}, page);
+  get('bike-weather').value = 'valley';
+  const panel = bikePanel(explorer, onStart, page);
   if (mode === 'here') get('bike').click();
   else panel.open(trail.id);
   if (mode === 'timed' || mode === 'follow') {
@@ -336,6 +337,47 @@ test('game modes require a selection, only a time trial starts a clock and re-en
   explorer.takeOff();
   get('bike').click();
   assert.ok(!explorer.rider.trail && !explorer.rider.timed);
+});
+
+test('dismissing Game modes keeps the confirmed conditions on retry and on reopening', () => {
+  const starts = [];
+  const { get, explorer, key } = ride('here', conditions => starts.push(conditions));
+  const conditions = get('bike-weather');
+  get('bike-games').click();
+  conditions.value = 'wet';
+  get('bike-timed').click();
+  get('trail-list').children[0].children[0].click();
+  assert.deepEqual(starts, ['valley', 'wet']);
+  get('bike-games').click();
+  conditions.value = 'sunny';
+  get('bike-follow').click();
+  get('trails').close();
+  key('KeyR');
+  assert.ok(explorer.rider.timed);
+  assert.equal(starts.at(-1), 'wet');
+  get('bike-games').click();
+  assert.equal(conditions.value, 'wet');
+  assert.equal(get('bike-timed')['aria-pressed'], 'true');
+  conditions.value = 'sunny';
+  get('bike-free').click();
+  get('bike-here').click();
+  assert.equal(starts.at(-1), 'sunny');
+  assert.ok(!explorer.rider.course);
+});
+
+test('a canceled weather edit cannot change a practice retry or the next run from its gate', () => {
+  const starts = [];
+  const { p, get, key } = ride('follow', conditions => starts.push(conditions));
+  key('KeyB');
+  const marker = p.practice.weather;
+  get('bike-games').click();
+  get('bike-weather').value = 'sunny';
+  get('trails').click({ target: get('trails') });
+  key('KeyR');
+  assert.equal(p.practice.weather, marker);
+  assert.deepEqual(starts, ['valley', 'valley']);
+  get('new-run').click();
+  assert.equal(starts.at(-1), 'valley');
 });
 
 test('a time trial has no Pace control, automatic inputs or steering towards the trail', () => {

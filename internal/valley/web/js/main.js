@@ -608,7 +608,7 @@ async function boot() {
   const bike = bikePanel(explorer, conditions => {
     const p = explorer.rider;
     if (conditions !== 'valley') {
-      p.sky = practiceWeather(viewer.sky.ephemeris);
+      p.sky = practiceWeather(viewer.sky.ephemeris, false, season?.day);
       if (conditions === 'wet') p.sky.wet = 0.95;
     }
     viewer.setSeason(p.sky?.time ?? timeline.date(timeline.time));
