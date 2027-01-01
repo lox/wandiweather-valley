@@ -233,6 +233,28 @@ test('holding Hop or Lift / slide releases on capture loss and returns focus to 
   }
 });
 
+test('keyboard focus on Hop or Lift / slide lets Space hold and release the control', () => {
+  const { get, explorer, p, weather } = ride('free');
+  let prevented = false;
+  const space = { code: 'Space', preventDefault() { prevented = true; } };
+  const hop = get('bike-hop');
+  hop.keydown(space);
+  assert.ok(prevented);
+  const pedal = dt => p.update(dt, { ahead: 1, aside: 0, preload: explorer.held.has('up') }, weather);
+  pedal(0.4);
+  assert.equal(p.charge, 1);
+  hop.keyup(space);
+  pedal(0.1);
+  assert.ok(p.airborne);
+  const dab = get('bike-dab');
+  dab.keydown(space);
+  assert.ok(explorer.held.has('dab') && !explorer.held.has('up'));
+  dab.blur();
+  assert.ok(!explorer.held.has('dab'));
+  dab.keydown({ ...space, repeat: true });
+  assert.ok(!explorer.held.has('dab'), 'changing focus mid-press cannot start a new action');
+});
+
 test('bike cues explain climbing, loss of grip and the fall before remounting', () => {
   const { p, panel, weather, get } = ride('free');
   const cue = fields => {
@@ -333,6 +355,24 @@ test('leaving the race line costs time, rejoining cannot jump ahead and missing 
   assert.ok(p.finished && p.time < 45 && p.race.distance === p.course.length);
   assert.equal(get('bike-progress').style.width, '100%');
   assert.match(get('finish-stats').textContent, /Best/);
+});
+
+test('returning to the course between HUD refreshes cannot turn a visible Rejoin into a restart', () => {
+  const { p, get, panel, weather, explorer, key } = ride();
+  const retry = get('bike-retry');
+  const time = p.time;
+  p.race.update({ x: p.x + 8, z: p.z });
+  panel.update(weather);
+  assert.equal(retry.textContent, 'Rejoin');
+  p.race.update(p);
+  assert.ok(!p.race.offCourse);
+  panel.update(weather, false);
+  retry.click();
+  assert.ok(explorer.rider === p && p.started && p.time === time);
+  panel.update(weather);
+  assert.equal(retry.textContent, 'Retry');
+  key('KeyR');
+  assert.equal(explorer.rider.time, 0);
 });
 
 test('retrying a race marker restores course progress separately from travel and keeps practice unassisted', () => {

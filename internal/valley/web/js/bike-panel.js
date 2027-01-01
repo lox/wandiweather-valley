@@ -75,7 +75,7 @@ export function bikePanel(explorer, onStart, page = document) {
   const best = new Map();
   const scores = new Map();
   let weather, time, entrySpeed, lastLine;
-  let assist = true, selection = 'free';
+  let assist = true, selection = 'free', showingRejoin = false;
 
   function start(trail, mode, here) {
     dialog.close();
@@ -85,6 +85,7 @@ export function bikePanel(explorer, onStart, page = document) {
     const p = explorer.rider;
     entrySpeed = null;
     lastLine = null;
+    showingRejoin = false;
     $('bike-entry').hidden = $('bike-finish').hidden = $('bike-pin').hidden = true;
     $('bike-assist').hidden = !p.trail;
     $('bike-bar').hidden = !p.course;
@@ -174,6 +175,9 @@ export function bikePanel(explorer, onStart, page = document) {
         viewer.post.reset = true;
         return;
       }
+      // The bike can get back on course between instrument refreshes.
+      // A click on Rejoin must never discard the current time.
+      if (p.race && showingRejoin) return;
       if (p.course) return restart(p);
       if (!lastLine || $('bike-retry').hidden) return;
       const { trail, distance, direction } = lastLine;
@@ -212,6 +216,21 @@ export function bikePanel(explorer, onStart, page = document) {
 
   for (const [id, key] of [['bike-hop', 'up'], ['bike-dab', 'dab']]) {
     const button = $(id);
+    // A native click has no duration. Hold until key-up, just as with a pointer.
+    let pressed;
+    const releaseKey = () => {
+      if (pressed) explorer.held.delete(key);
+      pressed = null;
+    };
+    button.addEventListener('keydown', e => {
+      if ((e.code !== 'Space' && e.code !== 'Enter') || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      if (pressed || e.repeat || button.disabled) return;
+      pressed = e.code;
+      explorer.held.add(key);
+    });
+    button.addEventListener('keyup', e => { if (e.code === pressed) releaseKey(); });
+    button.addEventListener('blur', releaseKey);
     button.addEventListener('pointerdown', e => {
       button.setPointerCapture(e.pointerId);
       explorer.held.add(key);
@@ -246,16 +265,16 @@ export function bikePanel(explorer, onStart, page = document) {
     const ridingAlong = line && Math.abs(line.offset) <= line.half && Math.abs(line.heading - p.heading) < 0.65;
     if (ridingAlong && !p.airborne && !p.recovery) lastLine = { ...line, odometer: distance };
     if (lastLine && distance - lastLine.odometer > 60) lastLine = null;
-    const rejoin = !practice && (p.race?.offCourse || (lastLine && !line && !p.airborne));
+    showingRejoin = !practice && (p.race?.offCourse || (lastLine && !line && !p.airborne));
     const surface = state.wet > 0.6 ? 'Wet' : state.wet > 0.2 ? 'Damp' : 'Dry';
     const speed = p.dropping ? Math.hypot(p.speed, p.vy) : p.reverse || p.speed;
     say('bike-speed', Math.round(speed * 3.6).toString());
     const location = trail ? metres(trail.length - distance) + ' left' : ridingAlong && line.trail.name;
     say('bike-distance', location ? `${location} · ${surface}` : surface);
     if (trail) $('bike-progress').style.width = progress(p.race ?? p);
-    $('bike-retry').hidden = !trail && !practice && !rejoin;
-    say('bike-retry', rejoin ? 'Rejoin' : 'Retry');
-    $('bike-retry').title = rejoin ? 'Return to the trail (R)' : 'Retry from marker or start gate (R)';
+    $('bike-retry').hidden = !trail && !practice && !showingRejoin;
+    say('bike-retry', showingRejoin ? 'Rejoin' : 'Retry');
+    $('bike-retry').title = showingRejoin ? 'Return to the trail (R)' : 'Retry from marker or start gate (R)';
     $('run-time').hidden = !p.timed && !practice;
     say('run-time', practice ? `Practice · ${metres(practice.distance - (trail?.start ?? 0))}` : p.timed ? elapsed(p.time) : '');
     say('bike-assist', p.assist ? 'Pace on' : 'Pace off');
