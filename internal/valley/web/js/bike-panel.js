@@ -74,7 +74,7 @@ export function bikePanel(explorer, onStart, page = document) {
   const dialog = $('trails');
   const best = new Map();
   const scores = new Map();
-  let weather, time, entrySpeed, lastLine;
+  let weather, time, entrySpeed, lastLine, markerLine;
   let assist = true, selection = 'free', showingRejoin = false;
 
   function start(trail, mode, here) {
@@ -84,7 +84,7 @@ export function bikePanel(explorer, onStart, page = document) {
     else explorer.startRide(null, false, here ?? trail?.at(trail.start));
     const p = explorer.rider;
     entrySpeed = null;
-    lastLine = null;
+    lastLine = markerLine = null;
     showingRejoin = false;
     $('bike-entry').hidden = $('bike-finish').hidden = $('bike-pin').hidden = true;
     $('bike-assist').hidden = !p.trail;
@@ -162,6 +162,8 @@ export function bikePanel(explorer, onStart, page = document) {
     p.paused = !p.paused;
   });
   const restart = p => start(p.course, p.race ? 'timed' : 'follow');
+  const currentLine = p => p.ground.line?.(p.x, p.z, p.heading);
+  const canRejoin = (p, line) => lastLine && !line && !p.airborne && p.distance - lastLine.odometer <= 60;
   action('new-run', p => {
     if (p.course) return restart(p);
     p.practice = null;
@@ -179,7 +181,7 @@ export function bikePanel(explorer, onStart, page = document) {
       // A click on Rejoin must never discard the current time.
       if (p.race && showingRejoin) return;
       if (p.course) return restart(p);
-      if (!lastLine || $('bike-retry').hidden) return;
+      if (!showingRejoin || !canRejoin(p, currentLine(p))) return;
       const { trail, distance, direction } = lastLine;
       const at = trail.at(Math.max(trail.leadIn ?? 0, distance - 7 * direction));
       if (direction < 0) at.heading += Math.PI;
@@ -187,6 +189,7 @@ export function bikePanel(explorer, onStart, page = document) {
     }
     explorer.release();
     p.practice.retry(entrySpeed);
+    lastLine = markerLine;
     if (p.trail) assist = p.assist;
     viewer.post.reset = true;
     $('bike-finish').hidden = true;
@@ -203,6 +206,7 @@ export function bikePanel(explorer, onStart, page = document) {
   action('bike-mark', p => {
     if (!Practice.canMark(p)) return;
     new Practice(p, weather, time);
+    markerLine = lastLine;
     if (p.course) {
       $('bike-pin').style.left = progress(p.race ?? p);
       $('bike-pin').hidden = false;
@@ -261,11 +265,10 @@ export function bikePanel(explorer, onStart, page = document) {
     if (!refresh && !finish) return;
     const { trail, distance } = p.race ?? p;
     const { practice } = p;
-    const line = !trail && p.ground.line?.(p.x, p.z, p.heading);
+    const line = !trail && currentLine(p);
     const ridingAlong = line && Math.abs(line.offset) <= line.half && Math.abs(line.heading - p.heading) < 0.65;
     if (ridingAlong && !p.airborne && !p.recovery) lastLine = { ...line, odometer: distance };
-    if (lastLine && distance - lastLine.odometer > 60) lastLine = null;
-    showingRejoin = !practice && (p.race?.offCourse || (lastLine && !line && !p.airborne));
+    showingRejoin = !practice && (p.race?.offCourse || canRejoin(p, line));
     const surface = state.wet > 0.6 ? 'Wet' : state.wet > 0.2 ? 'Damp' : 'Dry';
     const speed = p.dropping ? Math.hypot(p.speed, p.vy) : p.reverse || p.speed;
     say('bike-speed', Math.round(speed * 3.6).toString());

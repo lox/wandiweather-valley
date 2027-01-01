@@ -165,6 +165,44 @@ test('off the dirt Rejoin is optional and preserves free ride, and an explicit m
   assert.ok(next.practice && next.retry);
 });
 
+for (const [change, move] of [
+  ['back on the trail', (p, line) => { p.ground.line = () => line; }],
+  ['in the air', p => { p.airborne = true; }],
+  ['past the 60 m limit', p => { p.distance += 0.2; }],
+]) {
+  test(`a stale Free ride Rejoin cannot rewind a rider ${change}`, () => {
+    const { p, explorer, panel, weather, get, key } = ride('free');
+    const trail = explorer.viewer.trails[0];
+    const line = { trail, heading: p.heading, direction: 1, half: 1, offset: 0, distance: 50 };
+    p.ground.line = () => line;
+    panel.update(weather);
+    p.ground.line = () => null;
+    p.distance += 59.9;
+    panel.update(weather);
+    assert.equal(get('bike-retry').textContent, 'Rejoin');
+    move(p, line);
+    panel.update(weather, false);
+    key('KeyR');
+    assert.ok(explorer.rider === p && p.started && p.speed > 0);
+    panel.update(weather);
+    assert.ok(get('bike-retry').hidden);
+  });
+}
+
+test('retrying an off-trail marker cannot leave a Rejoin shortcut to a later section of trail', () => {
+  const { p, explorer, panel, weather, get, key } = ride('free');
+  const trail = explorer.viewer.trails[0];
+  key('KeyB');
+  p.distance += 75;
+  p.ground.line = () => ({ trail, heading: p.heading, direction: 1, half: 1, offset: 0, distance: 120 });
+  panel.update(weather);
+  key('KeyR');
+  p.ground.line = () => null;
+  get('new-run').click();
+  panel.update(weather);
+  assert.ok(get('bike-retry').hidden);
+});
+
 test('a steep approach gives an earlier brake cue and a skipping wheel cannot hide it', () => {
   const { p, get, panel } = ride('free');
   let grade = 0;
