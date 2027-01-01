@@ -285,7 +285,8 @@ export async function unpackForest({ manifest, features, cover, from }, part) {
       const wz = pz / PACK.zs + PACK.z0;
       if ((low || surveyKind !== undefined) && replaces(wx, wz)) return;
       if (surveyKind !== undefined && h4 >= 4 * majorHeight && atTrunk(wx, wz)) return;
-      const { y, off, half, yard } = ground(wx, wz);
+      const { y, off, half, yard, trail } = ground(wx, wz);
+      if (trail != null && trail < (h4 < 32 ? 1.5 : 0.85)) return;
       if (off < 0.5 && half >= 1.5) return;
       const m = !kept && made(wx, wz);
       if (m && (low || m.d < m.half + 0.2)) return;

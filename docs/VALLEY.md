@@ -1,6 +1,6 @@
 # The 3D valley
 
-`/valley` draws Wandiligong as it is now: walk, fly, glide or drag the time strip from a day ago to two days ahead. Go exports the static viewer and WandiWeather supplies live weather.
+`/valley` draws Wandiligong as it is now. Walk, fly, glide, ride Mystic Bike Park or drag the time strip from a day ago to two days ahead. Go exports the static viewer and WandiWeather supplies live weather.
 
 ## What is surveyed and what is guessed
 
@@ -100,7 +100,7 @@ Each of the 16 original clearings has a [cockatoo flock](../internal/valley/web/
 
 ## Listening to the valley
 
-Your first visit starts silent. Tap **Sound on** when the valley opens or use the speaker button to turn sound on and adjust the mix. You can also click or tab into the 3D view and press **M** to toggle sound while the view has focus. Your browser remembers your choice immediately, along with the overall volume and separate levels for creeks, wind and rain, wildlife and flight. If you left sound on, playback starts when you interact with the valley on your next visit.
+Your first visit starts silent. Tap **Sound on** when the valley opens or use the speaker button to turn sound on and adjust the mix. You can also click or tab into the 3D view and press **M** to toggle sound while the view has focus. Your browser remembers your choice immediately, along with the overall volume and separate levels for creeks, wind and rain, wildlife and **Bike & flight**. If you left sound on, playback starts when you interact with the valley on your next visit.
 
 The 28 [sound files](VALLEY-SOUNDS.md) total about 3.0 MB. They load on demand and each has its own cache address. Hiding the tab suspends playback. Switching sound off cancels outstanding downloads and closes the audio context.
 
@@ -116,6 +116,88 @@ Try these scenes with headphones. Choose **Creek mist** or **Thunderstorm** unde
 [`habitat.js`](../internal/valley/web/js/habitat.js) samples mapped water, tree crowns and roofs around the eye. It sums short stretches of creek by length, width, speed and distance. The quiet water and whitewater can come from different directions on a bend. [`soundscape.js`](../internal/valley/web/js/soundscape.js) follows the moving gust pattern used to bend the trees. It estimates shelter and muffles sounds behind intervening terrain. Wildlife follows the selected Sun and season, the weather and the habitat. The live feed currently reports rain without identifying thunderstorms, so you’ll hear thunder only in the storm preview.
 
 [`sound.js`](../internal/valley/web/js/sound.js) pans the broad layers in stereo and uses Web Audio's binaural filter for individual calls. A nearby call follows the bird, even if it takes flight. You can also hear distant birds beyond the visible flock. The audio clock keeps its normal pace when the time strip plays faster. A failed recording leaves the others playing, with a warning in the sound panel.
+
+## Riding Mystic Bike Park
+
+Choose **Bike** to start a **Free ride**. From **Walk** you mount where you stand. Turn on the spot to pick a direction, pedal to set off and coast by releasing the pedals. You can leave a trail, cross the valley or keep riding past the end of a descent. You control your speed and there’s no clock. Open **Help & settings → Bike** for the controls.
+
+To drop in, line up a downhill landing in **Fly** or **Glide** and choose **Bike** while still airborne. Fly carries forward speed up to 80 km/h and keeps your heading. Glide carries your ground track, including wind drift, and your climb or sink rate. During the drop the speedometer includes vertical speed and the display shows how far the tyres are above the ground. Switch low to ride away cleanly. A high drop onto flat ground can throw you. The shortcut `/valley?bike` from the opening view still starts on the dirt at Flight School.
+
+Open **Game modes** to choose a ride and set **Trail conditions**. **Valley weather** follows the time strip by default. **Sunny · dry** and **After rain · wet** set the ride at 2 pm in the season you chose in **Scenes**, or on a summer afternoon if you left it on **Today**. Select a trailhead to confirm the conditions, or choose **Free ride here** to stay where you are. Closing the menu keeps the current conditions for retries.
+
+- **Free ride** is the default. You steer and control your speed. A little steering help keeps you lined up with the trail when you release the keys. Open `/valley?bike=flight-school` to start a free ride at Flight School.
+- **Follow trail** steers along the trail while you choose your line. With **Pace** on, the bike pedals out of slow sections and brakes into turns. Switch it off to control speed yourself. The steering help stays on.
+- **Time trial** switches off all steering help. You steer, pedal and brake. The clock starts on your first pedal stroke. The corner cues warn you when to brake. You can ride wide onto the shoulder, but if you leave the course your progress stops and the clock keeps running. Ride back to where you went off or use **Rejoin** to return up to seven metres before the missed turn. Cross between the finish posts in the downhill direction to record a time. Best times last until the page closes or reloads.
+
+Try Couch Surfer for mellow rollers, Flowmingo for a long descent or Flight School for tabletops. Wiggles has tight switchbacks. Old English, Boogaloo and Mystic DH have steeper, rougher ground.
+
+| Action | Keys | On screen |
+|---|---|---|
+| Start or pedal | W | Drag up |
+| Brake | S | Drag down |
+| Automatic pedalling and braking in Follow trail | | Pace on or Pace off |
+| Back up in Free ride or Time trial | Press S again from a stop | Drag down again from a stop |
+| Lift the front wheel | Hold Shift + W or Shift + ↑ on a straight | Hold Lift / slide and drag straight up |
+| Adjust your line or carve | Tap or hold A or D, or the left and right arrows | Drag left or right |
+| Put the inside foot out | Hold Shift while steering | Hold Lift / slide while steering |
+| Tuck out of the wind | Hold Shift alone | |
+| Load the suspension, then hop | Hold and release Space | Hold and release Hop |
+| Switch camera | V | Rider for handlebars, Chase for third person |
+| Pause or resume | P | Pause or Resume |
+| Drop or move a practice marker | B | Mark |
+| Rejoin after running wide | R | Rejoin |
+| Retry from the marker or gate | R | Retry |
+| Leave the bike | Esc | Fly or Walk |
+
+### Effort and grip
+
+Hold **W** or drag up to sprint out of a corner. The rider stands over the pedals under load, then settles into a sustainable rhythm. Coast to recover between efforts. On a fast, steep descent the rider stops pedalling, drops the heels and moves behind the saddle even if you keep holding **W**.
+
+In Free ride, sealed roads carry speed further than gravel. Listen for the quieter hum of the tyres as you roll onto asphalt. At the verge the resistance builds again. Allow more braking distance in the wet.
+
+Carry momentum into a climb. If the lowest gear or rear tyre runs out of purchase, the rider steps off. Keep pedalling to push and release to stop in Free ride or Time trial. Wet ground makes the climb harder. Turn across the slope to find an easier gradient and the rider will get back on.
+
+If you nose into a tree in Free ride or Time trial, hold **S** from a stop to walk the bike backwards. Steer as you step back to point the front wheel towards the trail. If you braked to a stop, release the brake and press it again to back up. Keeping it held lets you stay parked on a slope.
+
+If **Front slipping** appears, ease off the turn or put a foot out. A sustained slide can wash out the front wheel. A glancing impact deflects the bike, while a hard square hit can throw the rider. After a fall the camera follows the rider getting back up, then returns to your chosen view. The time trial clock keeps running.
+
+### Wheelies and suspension
+
+Try **Shift + W** on a straight at jogging pace. Keep pedalling to ride on the rear wheel. The rider balances over the back axle and you can tap **A** or **D** to adjust your line. Release **Shift** for a gentle set-down, or tap **S** to bring the front down sooner. At high speed the pedals have less leverage. To put a foot out instead, start steering before you hold **Shift**.
+
+The rear tyre keeps driving over the ground while the front spins freely. On two wheels, the fork compresses first and the shock follows as the back wheel arrives. Braking loads the fork, pedalling loads the rear, and both ends extend in flight.
+
+### Sticks, logs and rocks
+
+Try **Wiggles** from Game modes or open `/valley?bike=wiggles`. After the first hairpin, ride over a stick, pick a line between the rocks, then look for a log about 53 metres from the gate. Pass on the right or roll over it and listen for each tyre. Mark the approach with **B** to compare techniques. Lift the front with **Shift + W** and the rear shock takes the hit. To clear both wheels, hold **Space** to load the bike, then release a little before the log.
+
+Small branches tap the wheels. Higher obstacles cost speed and wet timber has less grip. Hitting a tall fallen trunk squarely at speed can throw the rider. If a boulder stops you, release the brake and press **S** to back away in Free ride or Time trial.
+
+The [trail obstacles](../internal/valley/web/js/trail-obstacles.js) are game placements. In Free ride, the tyre model also samples the valley’s fallen wood, larger verge stones and creek cobbles. It approximates irregular surfaces with rounded profiles. Fine litter and loose gravel contribute to the surface texture and rolling resistance.
+
+### Linking turns
+
+In Free ride, tap to make small corrections and hold to lean into a full turn. The rider helps settle the bike along the dirt when you release the key. This steering help fades as you turn away or cross a trail. If you run wide, **Rejoin** puts you back on the dirt about seven metres before the missed turn. It’s available for the next 60 metres of riding. You stay in Free ride.
+
+The corner cue adds **Brake** if you’re carrying too much speed for the approaching turn. Release the brake to give the tyres more grip. Try entering a banked bend high and coasting through the exit. For a tighter line, hold **Shift** while steering. The rider extends the inside boot and scrubs speed with the rear brake. Let go to straighten up and pedal away. On guided descents Shift lets you use more of the trail width and the boot comes out in tight turns.
+
+Try steering off the lip of a tabletop. The bike swings under the rider while the camera follows the flight path. Release the keys to bring the wheels back in line for landing. Match the downslope to carry speed into the next jump. Landing hard on the flat compresses the suspension and scrubs speed. A steep drop with little forward motion can still cause a fall.
+
+To practise a jump or corner, press **B** on the approach with the tyres on the ground. Press **R** to return at the recorded speed with the same position, heading, suspension, wind, time of day and ground wetness. Use **−** and **+** to set **Entry** between 0 and 80 km/h for the next retry, or tap the number to restore the exact recorded speed. In Free ride, **End practice** clears the marker and lets you keep riding. In Follow trail and Time trial an orange pin marks the start on the distance bar. Marking ends a time trial immediately and keeps the same manual handling for practice. **New run** clears the marker and returns to the gate.
+
+### How the runs were built
+
+[Mystic's ride guide](https://www.elevationmystic.com/bright-mtb-trails/) informed the choice of trails and their character. [Victoria’s High Country](https://www.victoriashighcountry.com.au/ride/mountain-biking/mystic-mtb-park/) gives useful distance checks. [Singletrack](../internal/valley/web/js/singletrack.js) follows the OpenStreetMap ways and Vicmap heights in the existing valley model. It joins short gaps at crossings, rounds tight corners and starts Flowmingo on the crest above its uphill approach. The selector shows the distance between game gates. The Wiggles gate sits five metres along the surveyed line to clear the bank behind the bike. The model estimates trail widths, berms, jump locations and shapes, rocky sections, signs and difficulty. Use the park's own information for real rides.
+
+[REI’s guide to berms](https://www.rei.com/learn/expert-advice/mountain-biking-berms.html) and [Australian Mountain Bike’s foot-out technique](https://www.ambmag.com.au/feature/skills-how-to-nail-foot-out-corners-484306/) informed the rider’s body position and the speed cost of sliding. [Bike ground](../internal/valley/web/js/bike-ground.js) finds the trail under the tyres in either direction. In Free ride the rider uses the local bend and sideways speed to request a correction. Tyre grip limits that correction just as it limits a key press. In [Time trial](../internal/valley/web/js/bike-trial.js) the game measures progress along the chosen trail without steering the bike.
+
+[Hurst and Atkins’ downhill power study](https://pubmed.ncbi.nlm.nih.gov/17115519/) informed the short bursts of pedalling. [REI’s climbing and descending guide](https://www.rei.com/learn/expert-advice/mountain-climbs-descents.html) informed the weight shifts. The game estimates power, fatigue and grip. The times between gates are simulated.
+
+[Liv’s wheelie guide](https://www.liv-cycling.com/global/campaigns/how-to-wheelie-on-a-mountain-bike/23878) informed the pedal stroke and rear brake response. The model uses 160 mm of travel with 40 mm of sag and separate compression and rebound rates, drawing on the [RockShox suspension guide](https://docs.sram.com/en-US/publications/5ODr3E6BhL1uWDnWhq4ATB/UM%20-%20Suspension?models=fs-sid-bnwc-b3). The [Visit Victoria photos of Mystic](https://www.visitvictoria.com/regions/high-country/see-and-do/outdoor-and-adventure/cycling/mystic-bike-park) informed the riding stance, worn clay and pine forest edges. The trail details are generated in the game.
+
+[Downhill](../internal/valley/web/js/downhill.js) steps at 120 Hz. A 91 kg bike and rider lose energy to rolling resistance, wind and braking. The two wheel contacts are 1.26 m apart. Each end has 160 mm of damped travel. Banking supplies some of the cornering force, and the tyres share their grip between braking and turning. The bike can leave the ground over a crest. The slope at touchdown determines the impact. [Tyre marks](../internal/valley/web/js/tyre-marks.js) follow the terrain under loaded, slipping wheels. They survive retries and fade over 8 to 16 seconds of riding, more slowly on wet ground.
+
+The rolling start and speed adjustment take inspiration from [Max Lindberg's Skispil](https://github.com/Max-lindberg/skispil/blob/47098a558ac3fbc9bee81c1a970320a00bec3b67/index.html). The [camera tests](../tools/valley/ride-sightlines.test.mjs) ride Flight School and Wiggles at 60 Hz, project landing and exit points against the rider and terrain in landscape and portrait, and cycle the suspension to check the horizon.
 
 ## Gliding
 
@@ -149,7 +231,7 @@ A sudden loss of airflow under one tip can fold it under. The pilot rolls and tu
 
 Beyond the detailed walking map you return to **Fly**. Saved views open hovering. The old `/valley?paraglide` shortcut opens a wing at the starting view.
 
-For a listening flight, turn on the top speaker, choose **Glide** and press **V** for the pilot's view. Hold **W** to hear the lines sing a little higher, then brake with **S**. Roll into a turn to hear the harness shift and air rush past the outside ear. Switch back to the chase camera to hear the valley more clearly. The **Flight** slider also controls nearby wings passing you in Walk and Fly.
+For a listening flight, turn on the top speaker, choose **Glide** and press **V** for the pilot's view. Hold **W** to hear the lines sing a little higher, then brake with **S**. Roll into a turn to hear the harness shift and air rush past the outside ear. Switch back to the chase camera to hear the valley more clearly. The **Bike & flight** slider also controls nearby wings passing you in Walk and Fly.
 
 [`flight-sound.js`](../internal/valley/web/js/flight-sound.js) follows airspeed, bank and changes in rising air. The canopy flutters as you enter and leave a thermal and quietens in steady lift. On touchdown, [`landing-surface.js`](../internal/valley/web/js/landing-surface.js) checks the ground and channel under the pilot's feet to choose between footsteps and splashes. Raised decks sound like timber, and hard ground uses shorter, higher-pitched steps.
 
@@ -297,7 +379,7 @@ Browsers on Windows translate the shaders to Direct3D, whose compiler refuses so
 
 ### Checking overlapping creek banks
 
-Only terrain near creek banks needs the quarter-metre grid. Where two reaches overlap, the edge of one bank must leave the neighbouring channel wet. To check the blend on the GPU, open `/valley?still` and run this in the console after `valley.loaded` becomes true. All four depth samples should be about 33 cm.
+Creek banks and bike trails use a quarter-metre grid near the camera. Where two reaches overlap, the edge of one bank must leave the neighbouring channel wet. To check the blend on the GPU, open `/valley?still` and run this in the console after `valley.loaded` becomes true. All four depth samples should be about 33 cm.
 
 ```js
 const { THREE } = await import(document.querySelector('[href$="/gpu.js"]').href)

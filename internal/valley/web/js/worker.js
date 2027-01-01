@@ -4,12 +4,14 @@ import { turnout } from './roadside/turnout.js';
 // Off-thread decoding and geometry building. Each task returns typed arrays
 // that move to the main thread without copying.
 import { decodeHeights, decodePlanes, gunzip } from './decode.js';
+import { sealedRoads } from './bike-ground.js';
 import { Dem, HeightGrid, encodeHalf, valleyFloor } from './dem.js';
 import { unpackForest } from './forest.js';
 import { growPollards, growTrees } from './grow.js';
 import { buildLandmarks } from './landmarks.js';
 import { paintLeaves } from './leaves.js';
 import { findPaddocks } from './paddocks.js';
+import { mysticTrails, Trail } from './singletrack.js';
 import { buildRibbons } from './ribbons.js';
 import { buildStructures } from './structures.js';
 
@@ -69,11 +71,15 @@ const tasks = {
 
   async features() {
     features = JSON.parse(new TextDecoder().decode(await gunzip(manifest.files[manifest.features])));
+    const runs = mysticTrails(features);
+    const names = new Set(runs.map(t => t.way ?? t.name));
+    features.roads = features.roads.filter(r => !names.has(features.names[r.n]));
+    features.trails = runs.map(run => new Trail(run));
     const route = features.roadside = buildRoadside(features);
     features.landmarks = buildLandmarks(features, dem, manifest.signs);
     features.landmarks.yards.push(...footings(route.line, features.landmarks.ground));
     features.landmarks.yards.push(...turnout(route.line, features.landmarks.ground));
-    return { profile: route.profile, places: features.places };
+    return { profile: route.profile, places: features.places, trails: features.trails, sealed: sealedRoads(features) };
   },
 
   ribbons: () => buildRibbons(features),

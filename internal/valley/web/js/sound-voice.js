@@ -11,7 +11,7 @@ export function gain(context, destination, value) {
 
 // A loop may be a broad stereo recording or a point source such as a wing.
 // Only point sources need binaural filtering. The mix sets their attenuation.
-export function voice(ctx, destination, clip, rate, spatial = !clip.loop) {
+export function voice(ctx, destination, clip, rate, spatial = !clip.loop, when = 0) {
   const source = ctx.createBufferSource();
   source.buffer = clip.buffer;
   source.playbackRate.value = rate;
@@ -30,9 +30,9 @@ export function voice(ctx, destination, clip, rate, spatial = !clip.loop) {
     source.loop = true;
     source.loopStart = start;
     source.loopEnd = end;
-    source.start(0, start + Math.random() * (end - start));
+    source.start(when, start + Math.random() * (end - start));
   } else {
-    source.start();
+    source.start(when);
   }
   return { source, filter, level, pan };
 }

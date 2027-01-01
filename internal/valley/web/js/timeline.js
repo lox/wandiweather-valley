@@ -20,7 +20,7 @@ const SKY = [
   [6, 158, 186, 214], [20, 98, 158, 220], [75, 72, 140, 214],
 ];
 
-const offset = (ms) => Date.parse(`${new Date(ms).toLocaleString('en-US', { ...ZONE, hourCycle: 'h23' })} UTC`) - 1000 * Math.floor(ms / 1000);
+export const valleyOffset = (ms) => Date.parse(`${new Date(ms).toLocaleString('en-US', { ...ZONE, hourCycle: 'h23' })} UTC`) - 1000 * Math.floor(ms / 1000);
 
 function skyColour(altitude, cover) {
   let k = 0;
@@ -62,7 +62,7 @@ export class Timeline {
   date(ms) {
     if (!this.shift) return ms;
     const then = ms + this.shift * DAY;
-    return then + offset(ms) - offset(then);
+    return then + valleyOffset(ms) - valleyOffset(then);
   }
 
   setWeather(weather) {

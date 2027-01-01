@@ -119,7 +119,7 @@ vec4 shadeLeaf(vec3 direct, vec3 fill, float sun) {
 }
 `;
 
-const TREE_LIGHT_GLSL = /* glsl */ `${LEAF_LIGHT_GLSL}${LEAF_SHADOW_GLSL}
+export const TREE_LIGHT_GLSL = /* glsl */ `${LEAF_LIGHT_GLSL}${LEAF_SHADOW_GLSL}
 vec4 treeLeaf(vec3 albedo, vec3 n, vec3 toEye, float sun, float ao, vec2 look, vec3 bounce) {
   vec3 direct, sky;
   lightLeaf(albedo, n, toEye, sun, ao, look, bounce, direct, sky);

@@ -1,7 +1,10 @@
-// Walking, free flight and paragliding share the same camera and input.
+// Walking, riding, free flight and paragliding share the same camera and input.
 // Keyboard, mouse, trackpad and touch all end up as one wish to move and turn.
 import { clamp, lerp, smoothstep } from './maths.js';
 import { AIR, Paraglider } from './paraglider.js';
+import { Rider } from './downhill.js';
+import { bikeGround } from './bike-ground.js';
+import { RideView } from './ride.js';
 import { GlideView } from './flight.js';
 
 const EYE = 1.7; // metres from the ground to the eye
@@ -29,7 +32,7 @@ export class Explorer extends EventTarget {
     this.viewer = viewer;
     this.surface = surface;
     this.mode = 'fly';
-    this.pilot = null;
+    this.pilot = this.rider = null;
     this.held = new Set();
     this.turn = [0, 0]; // look still to be made, radians
     this.velocity = [0, 0, 0];
@@ -54,17 +57,29 @@ export class Explorer extends EventTarget {
   controls() {
     const { held, stick } = this;
     const wing = this.mode === 'glide';
-    const right = held.has('right') || (wing && held.has('turnRight'));
-    const left = held.has('left') || (wing && held.has('turnLeft'));
-    // Glide keys default to circling, half bar and light brakes.
-    // Shift uses full travel. A drag is already analogue.
-    const gentle = wing && !held.has('fast');
+    const steer = wing || this.mode === 'bike';
+    const right = held.has('right') || (steer && held.has('turnRight'));
+    const left = held.has('left') || (steer && held.has('turnLeft'));
+    // On a guided descent the keys select a line across the track.
+    // Free riding builds up to the full turn in the physics step.
+    const gentle = !held.has('fast');
+    const steering = gentle && wing ? 0.6 : gentle && this.rider?.trail ? 0.4 : 1;
     let ahead = held.has('ahead') - held.has('back');
-    if (gentle) ahead *= ahead > 0 ? 0.5 : 0.2;
+    if (gentle && wing) ahead *= ahead > 0 ? 0.5 : 0.2;
     return {
       ahead: clamp(ahead - (stick?.y ?? 0), -1, 1),
-      aside: clamp((right - left) * (gentle ? 0.6 : 1) + (stick?.x ?? 0), -1, 1),
+      aside: clamp((right - left) * steering + (stick?.x ?? 0), -1, 1),
     };
+  }
+
+  // A pedal stroke can start and end between frames. Braking overrides
+  // the throttle, so releasing the brake can also start the race.
+  syncTrial(now) {
+    const p = this.rider;
+    if (!p?.timed || p.finished) return;
+    const active = !p.paused && !p.suspended;
+    if (active && !p.started && !this.held.has('back') && this.controls().ahead > 0) p.started = true;
+    p.race.setRunning(active && p.started, now);
   }
 
   key(e, down) {
@@ -74,6 +89,7 @@ export class Explorer extends EventTarget {
     if (down && e.target.closest?.(e.code.startsWith('Arrow') ? 'dialog[open], input' : 'dialog[open]')) return;
     if (!down) {
       this.held.delete(name);
+      if (name === 'back') this.syncTrial(e.timeStamp);
       return;
     }
     // Closing Help can leave focus on its button during the sprint.
@@ -91,6 +107,7 @@ export class Explorer extends EventTarget {
       return;
     }
     this.held.add(name);
+    if (name === 'ahead') this.syncTrial(e.timeStamp);
     if (name !== 'fast') this.leave();
     if (name === 'up' && this.mode === 'walk') this.setMode('fly');
   }
@@ -99,10 +116,10 @@ export class Explorer extends EventTarget {
     if (e.button > 0) return;
     this.surface.setPointerCapture(e.pointerId);
     const p = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: e.timeStamp };
-    // On a touch screen the left thumb steers. Under the wing any drag steers.
-    const wing = this.mode === 'glide';
-    if (wing && this.stick) return;
-    if (wing || (e.pointerType === 'touch' && !this.stick && e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.42)) {
+    // In Glide and Bike any drag steers.
+    const steer = this.mode === 'glide' || this.mode === 'bike';
+    if (steer && this.stick) return;
+    if (steer || (e.pointerType === 'touch' && !this.stick && e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.42)) {
       p.stick = true;
       this.stick = { x: 0, y: 0 };
       this.leave();
@@ -125,6 +142,7 @@ export class Explorer extends EventTarget {
       const y = (p.y - p.y0) / 56;
       const k = 1 / Math.max(1, Math.hypot(x, y));
       this.stick = { x: x * k, y: y * k };
+      this.syncTrial(e.timeStamp);
       this.dispatchEvent(new CustomEvent('stick', { detail: { ...p, dx: x * k, dy: y * k } }));
       return;
     }
@@ -149,10 +167,11 @@ export class Explorer extends EventTarget {
     this.spread = null;
     if (p?.stick) {
       this.stick = null;
+      this.syncTrial(e.timeStamp);
       this.dispatchEvent(new CustomEvent('stick', { detail: null }));
     }
     // Two quick taps in one spot. iOS sends no dblclick for touch.
-    if (!p || this.mode === 'glide' || e.type === 'pointercancel' || e.timeStamp - p.at > 300 || Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 8) return;
+    if (!p || this.rider || this.mode === 'glide' || e.type === 'pointercancel' || e.timeStamp - p.at > 300 || Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 8) return;
     const { tap } = this;
     this.tap = p;
     if (!tap || p.at - tap.at > 450 || Math.hypot(p.x0 - tap.x0, p.y0 - tap.y0) > 24) return;
@@ -166,7 +185,7 @@ export class Explorer extends EventTarget {
 
   wheel(e) {
     e.preventDefault();
-    if (this.mode === 'glide') return;
+    if (this.mode === 'glide' || this.rider) return;
     this.leave();
     this.push(-e.deltaY * (e.deltaMode ? 24 : 1));
   }
@@ -188,15 +207,86 @@ export class Explorer extends EventTarget {
     if (this.pilot && mode !== 'glide') {
       this.glideView.close(this.pilot, mode === 'walk' ? EYE : 0);
       this.pilot = null;
+      this.launch = null;
       this.guide = null;
+      this.release();
+    }
+    if (this.rider && mode !== 'bike') {
+      this.rideView.close(this.rider);
+      this.rider = null;
       this.release();
     }
     this.mode = mode;
     this.dispatchEvent(new CustomEvent('mode'));
   }
 
+  // Capture the flight before closing the wing or clearing Fly inputs.
+  // Fly measures eye height. A pilot's position is already at the feet.
+  rideEntry() {
+    const { pilot, rider, viewer, velocity } = this;
+    if (rider?.airborne) return rider;
+    if (pilot) {
+      if (pilot.running || pilot.result) return;
+      const { x, y, z, heading, course, forwardSpeed, wind } = pilot;
+      if (this.launch) return { x, y, z, heading, speed: 0, vy: 0 };
+      if (pilot.fallSpeed) return { x, y, z, heading, speed: pilot.groundSpeed, vy: -pilot.fallSpeed };
+      // Point down the actual ground track, including drift in a crosswind.
+      const east = forwardSpeed * Math.sin(course) + (wind?.[0] ?? 0);
+      const south = -forwardSpeed * Math.cos(course) + (wind?.[1] ?? 0);
+      const speed = Math.hypot(east, south);
+      return { x, y, z, heading: speed > 0.1 ? Math.atan2(east, -south) : heading, speed, vy: pilot.climb };
+    }
+    if (this.mode !== 'fly') return;
+    const { x, y, z } = viewer.camera.position;
+    const heading = viewer.yaw;
+    // Only carry forward motion from the free camera. Its fast travel
+    // can reach hundreds of metres per second high above the valley.
+    const speed = velocity[0] * Math.sin(heading) - velocity[2] * Math.cos(heading);
+    return { x, y: y - EYE, z, heading, speed: clamp(speed, 0, 80 / 3.6), vy: clamp(velocity[1], -40, 8) };
+  }
+
+  startRide(trail = null, assist = true, start) {
+    const entry = !trail && !start ? this.rideEntry() : null;
+    // Capture a running or landed pilot's position before closing the wing.
+    const from = start ?? this.rider ?? entry ?? this.pilot;
+    this.leave();
+    if (this.pilot) this.setMode('fly');
+    this.release();
+    this.velocity.fill(0);
+    this.turn.fill(0);
+    this.fall = 0;
+    // The old rider's height must not decide which deck a new start can reach.
+    this.rider = null;
+    if (trail) {
+      this.rider = new Rider(trail, assist, { ground: bikeGround(this, trail) });
+    } else {
+      const { camera, yaw } = this.viewer;
+      const { x, z, heading = yaw } = from ?? camera.position;
+      const race = start?.race;
+      // A previous course can still own the height at a junction until
+      // RideView opens. Don't mount on its cached shoulder in the meantime.
+      const { paint } = this.viewer.ground;
+      if ((paint.trail ?? null) !== (race?.trail.paint ?? null)) paint.invalidate?.();
+      const ground = bikeGround(this, race?.trail, from?.y ?? camera.position.y - EYE);
+      const bump = point => {
+        point.x = clamp(point.x, LAND.x0, LAND.x1);
+        point.z = clamp(point.z, LAND.z0, LAND.z1);
+        this.bump(point, true);
+      };
+      const y = Math.max(ground(x, z), entry?.y ?? -Infinity);
+      const origin = { x, z, y: y + 1, heading, ground, bump, race };
+      bump(origin);
+      this.rider = new Rider(null, false, origin);
+      if (entry) this.rider.dropIn(entry);
+    }
+    this.rideView ??= new RideView(this.viewer);
+    this.rideView.open(this.rider, this.calm.matches);
+    this.setMode('bike');
+  }
+
   startGlide(running = false) {
     if (this.pilot) return;
+    if (this.rider) this.setMode('walk');
     const { camera, yaw, trees } = this.viewer;
     const forward = this.velocity[0] * Math.sin(yaw) - this.velocity[2] * Math.cos(yaw);
     const fallSpeed = this.fall ?? 0;
@@ -231,6 +321,7 @@ export class Explorer extends EventTarget {
 
   switchView() {
     if (this.pilot) this.glideView.switchView();
+    if (this.rider) this.rideView.switchView();
   }
 
   soar(dt, air) {
@@ -291,7 +382,7 @@ export class Explorer extends EventTarget {
 
   // Comes down from flight to stand on the ground below.
   land() {
-    if (this.pilot?.running) return this.setMode('walk');
+    if (this.rider || this.pilot?.running) return this.setMode('walk');
     if (this.pilot) this.setMode('fly');
     const { x, z } = this.viewer.camera.position;
     this.leave();
@@ -307,7 +398,7 @@ export class Explorer extends EventTarget {
   }
 
   takeOff() {
-    if (this.pilot) return this.setMode('fly');
+    if (this.pilot || this.rider) return this.setMode('fly');
     const { position } = this.viewer.camera;
     this.leave();
     this.goTo({ x: position.x, z: position.z, height: 45, bearing: this.viewer.yaw, tilt: -0.14 });
@@ -380,7 +471,7 @@ export class Explorer extends EventTarget {
   // Travels to a point above the ground, rising over whatever lies between.
   // bearing and tilt are where to look on arrival, in radians.
   goTo(place) {
-    if (this.pilot) this.setMode('fly');
+    if (this.pilot || this.rider) this.setMode('fly');
     const { x, z, bearing, tilt = 0, seconds } = place;
     const { camera, dem, yaw, pitch } = this.viewer;
     const from = camera.position.clone();
@@ -409,7 +500,7 @@ export class Explorer extends EventTarget {
 
   // Visits places one after another until the visitor takes over.
   tour(stops) {
-    if (this.pilot) this.setMode('fly');
+    if (this.pilot || this.rider) this.setMode('fly');
     // The opening view is itself a stop. Leave from the current stop
     // even after a few steps or a turn, and keep it for the next lap.
     const eye = this.viewer.camera.position;
@@ -465,7 +556,7 @@ export class Explorer extends EventTarget {
     }
     if (!walking) return;
     trees.around(p.x, p.z, 1.6, (t) => {
-      if (t.height < 3) return;
+      if (t.height < 3 || p.y - 1 > t.y + t.height) return;
       const r = BODY + 0.0095 * t.height;
       const d = Math.hypot(p.x - t.x, p.z - t.z);
       if (d >= r) return;
@@ -475,8 +566,18 @@ export class Explorer extends EventTarget {
     });
   }
 
-  update(dt, air) {
+  update(dt, air, elapsed = dt) {
     if (this.pilot) return this.soar(dt, air);
+    if (this.rider) {
+      const { rider, held } = this;
+      const { ahead: pedal, aside } = this.controls();
+      const ahead = held.has('back') ? -1 : pedal;
+      const tuck = held.has('fast') && !ahead && !aside;
+      const shift = held.has('fast') || held.has('dab');
+      rider.update(Math.min(dt, elapsed), { ahead, aside, preload: held.has('up'), tuck, dab: shift && aside !== 0, lift: shift }, air, elapsed);
+      this.rideView.follow(rider, rider.paused || rider.finished ? 0 : dt, this.calm.matches, air.wet);
+      return;
+    }
     const { viewer } = this;
     const { position } = viewer.camera;
     if (this.stops && !this.route) {

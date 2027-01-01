@@ -2,6 +2,7 @@ import { ditch } from './roadside/drains.js';
 import { relief } from './roadside/cutting.js';
 // Roads, tracks and creeks as flat ribbons. They are never drawn directly: ground.js
 // paints them into the textures that colour and reshape the terrain. Runs in the worker.
+import { berm } from './singletrack.js';
 import { decodeLine } from './decode.js';
 import { earcut } from './earcut.js';
 import { clamp, smoothstep } from './maths.js';
@@ -310,6 +311,11 @@ export function banks(features, yards, dem) {
     return [line, c.w / 20, decodeLine(c.z, 1), null, creekBars(line)];
   }), 3.4, true);
   const roads = nearLine(features.roads.map((r) => [worldLine(r.p), r.w / 20, decodeLine(r.z, 1), r.s]), 3.9, true);
+  // Half-metre samples hold the jump lips at the same height as the
+  // ride. The signed 'across' in nearLine is positive on the left.
+  const trails = nearLine((features.trails ?? []).map(({ samples, half }) => [
+    samples.flatMap(p => [p.x, p.z]), half, samples.map(p => p.y), null, samples.map(p => p.bank),
+  ]), 2.5);
   const near = nearYards(yards);
   return (x, z) => {
     let y = dem.at(x, z);
@@ -336,7 +342,14 @@ export function banks(features, yards, dem) {
     if (l) lay({ ...l, surface: l.surface.road.s }, landing(l.along, l.surface.walled));
     const r = roads(x, z);
     if (r) lay(r, 1);
-    return { y, off: c ? c.d - c.half : Infinity, half: c?.half, level: c && c.half >= 1.5 ? c.y + creekLevel(c.half) : undefined, road, yard };
+    const trail = trails(x, z);
+    if (trail) {
+      const { d, half, bend, across } = trail;
+      const h = trail.y + berm(bend, -across, half);
+      y += (h - y) * (1 - smoothstep(half + 0.5, half + 2, d));
+      road = Math.min(road, d - half);
+    }
+    return { y, trail: trail && trail.d - trail.half, off: c ? c.d - c.half : Infinity, half: c?.half, level: c && c.half >= 1.5 ? c.y + creekLevel(c.half) : undefined, road, yard };
   };
 }
 

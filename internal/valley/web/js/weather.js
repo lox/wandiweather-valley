@@ -4,6 +4,7 @@
 // Readings from the station come first. The forecast takes over past the last
 // reading, and supplies cloud cover whenever the station's light sensor cannot.
 import { clamp, lerp, smoothstep } from './maths.js';
+import { valleyOffset } from './timeline.js';
 
 const MINUTE = 60e3;
 const HOUR = 60 * MINUTE;
@@ -204,9 +205,12 @@ export class Weather {
 
 // Both practice flights use the ordinary weather and moving gust field.
 // Only the station reading and time are fixed, never the motion of a wing.
-export function practiceWeather(ephemeris, gusty = false) {
-  const time = '2026-12-27T14:00:00+11:00';
-  const ms = Date.parse(time);
+export function practiceWeather(ephemeris, gusty = false, [month, day] = [12, 27]) {
+  // The preset is always at 2 pm in the valley. A selected season may
+  // have a different UTC offset from the default summer afternoon.
+  const afternoon = Date.UTC(2026, month - 1, day, 14);
+  const ms = afternoon - valleyOffset(afternoon);
+  const time = new Date(ms).toISOString();
   const wind = gusty ? { wind_speed: 36, wind_gust: 63, wind_dir: 'NW' } : { wind_speed: 5, wind_dir: 'N' };
   const state = new Weather({
     readings: [{ time, temp: 24, dewpoint: 13, ...wind, rain_rate: 0 }],

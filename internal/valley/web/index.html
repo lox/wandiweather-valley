@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The valley, live · WandiWeather</title>
-<meta name="description" content="Walk, fly and glide through the Wandiligong valley in 3D, under the weather it is having right now.">
+<meta name="description" content="Walk, fly, glide and ride Mystic Bike Park in the 3D Wandiligong valley under live weather.">
 <meta name="theme-color" content="#0c1218">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="The Wandiligong valley, live">
-<meta property="og:description" content="Walk, fly and glide through the valley in 3D, under the weather it is having right now.">
+<meta property="og:description" content="Walk, fly, glide and ride Mystic Bike Park in the 3D Wandiligong valley under live weather.">
 <meta property="og:image" content="https://wandiweather.com/og-image">
 <meta name="twitter:card" content="summary_large_image">
 <script>
@@ -457,6 +457,86 @@ dialog a { color: #a8d5ff; }
   .deck { grid-template-columns: auto minmax(0, 1fr); }
   .deck .where { display: none; }
 }
+/* Mystic. Leave the line between the rear wheel and the exit clear. */
+#trails { max-height: calc(100dvh - 40px); }
+#trails label, #trail-list button { display: flex; align-items: center; gap: 12px; }
+#trails label { justify-content: space-between; font-size: 0.88rem; }
+#ride-choice { display: flex; padding: 3px; background: rgb(255 255 255 / 0.09); border-radius: 24px; }
+#ride-choice .button { flex: 1; padding-inline: 5px; height: 36px; }
+#trails h3 { margin-top: 12px; }
+#bike-about { margin: 10px 0; font-size: 0.82rem; }
+#bike-here { width: 100%; margin-top: 10px; background: rgb(255 255 255 / 0.14); }
+#bike-weather { background: #313e47; color: white; font: inherit; border: 1px solid var(--line); padding: 8px; border-radius: 10px; }
+#trail-list button span:last-child { margin-left: auto; font-weight: 500; font-size: 0.76rem; color: var(--soft); }
+#trail-list button { padding-block: 6px; }
+#trail-list button::before, #bike-line::before {
+  content: ''; display: inline-block; flex: none; width: 12px; height: 12px;
+  background: var(--grade); border-radius: 2px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.75);
+}
+#bike-line::before { margin: 0 10px 1px 2px; }
+:is(#trail-list button, #bike-line).green { --grade: #20ba70; }
+:is(#trail-list button, #bike-line).green::before { border-radius: 100%; }
+:is(#trail-list button, #bike-line).blue { --grade: #2a9aff; }
+:is(#trail-list button, #bike-line):is(.black, .double)::before { background: #07090a; transform: rotate(45deg) scale(0.86); }
+:is(#trail-list button, #bike-line).double::before { transform: translateX(-4px) rotate(45deg) scale(0.65); box-shadow: 0 0 0 1px white, 11px -11px #07090a, 11px -11px 0 1px white; }
+body:not(.riding) :is(#bike-actions, #bike-now, #bike-games), .riding :is(#weather-now, #timeline, .where, #open-seasons, #names, #labels) { display: none; }
+.riding .deck { grid-template-columns: 1fr auto; }
+.riding .movement { display: flex; align-items: center; }
+#bike-games { padding-inline: 14px; height: 44px; }
+.riding #sound-invite { left: auto; right: 0; transform: none; }
+#bike-line.free::before { display: none; }
+#run-time:not([hidden])::after { content: ' · '; }
+#bike-now { font-size: 0.9rem; font-weight: 500; }
+#bike-speed { font-size: 3.6rem; font-weight: 300; line-height: 1.05; letter-spacing: -0.04em; }
+#bike-bar { position: relative; width: 192px; height: 3px; background: rgb(255 255 255 / 0.35); border-radius: 4px; margin: 7px 0; }
+#bike-pin { position: absolute; top: -3px; width: 9px; height: 9px; border-radius: 2px; transform: translateX(-50%) rotate(45deg); background: var(--thermal); box-shadow: 0 0 0 1px #231608; }
+#bike-progress { display: block; height: 100%; background: white; }
+#bike-cue { font-weight: 650; margin-top: 3px; min-height: 1.4em; max-width: 260px; color: var(--thermal); }
+#bike-entry, #bike-actions { display: flex; align-items: center; padding: 4px; border-radius: 24px; }
+#bike-entry { pointer-events: auto; width: max-content; margin-top: 8px; padding-left: 12px; font-size: 0.8rem; }
+#bike-entry button { pointer-events: auto; }
+:is(#bike-actions, #bike-entry) .button { height: 36px; padding: 0 11px; }
+:is(#bike-actions, #bike-entry) button:disabled { color: rgb(255 255 255 / 0.48); cursor: default; }
+#bike-entry .round { font-size: 1.15rem; }
+#entry-speed { padding: 0; min-width: 72px; }
+#new-run, #bike-retry { background: rgb(255 255 255 / 0.16); }
+:is(#bike-hop, #bike-dab) { touch-action: none; }
+:is(#bike-hop, #bike-dab):active { background: var(--thermal); color: #291703; }
+@media (pointer: fine) { #bike-dab { display: none; } }
+@media (pointer: coarse) { #bike-actions { flex-wrap: wrap; max-width: calc(100vw - 2 * var(--edge)); } }
+#bike-finish { margin: 10px 0; padding: 14px 18px; width: max-content; max-width: min(295px, 88vw); border-radius: 18px; }
+#bike-finish strong { display: block; font-size: 2rem; letter-spacing: -0.025em; }
+#finish-stats { font-size: 0.82rem; color: var(--soft); text-wrap: balance; }
+#bike-now:has(#bike-finish:not([hidden])) > :not(#bike-finish, #bike-entry) { display: none; }
+@media (max-width: 925px) {
+  .modes button { padding-inline: 9px; }
+  #bike-actions .button { padding-inline: 8px; }
+}
+@media (max-width: 868px) {
+  .riding .deck { grid-template-columns: auto; gap: 6px; justify-items: start; }
+  #bike-actions .button { padding-inline: clamp(5px, 1.8vw, 10px); font-size: 0.78rem; }
+}
+@media (max-width: 560px), (max-height: 520px) and (max-width: 900px) {
+  .modes svg { display: none; }
+  .modes button { padding-inline: clamp(6px, 2vw, 10px); }
+  #bike-speed { font-size: 2.4rem; }
+  #bike-now .detail, #bike-cue { font-size: 0.8rem; }
+}
+@media (max-width: 370px) {
+  #bike-games { padding-inline: 9px; font-size: 0.77rem; }
+  #ride-choice .button { font-size: 0.75rem; }
+  #bike-entry .button { padding-inline: 6px; font-size: 0.76rem; }
+  #bike-actions .button { padding-inline: 4px; font-size: 0.73rem; }
+  #trail-list button span:last-child { font-size: 0.68rem; }
+  #trails { padding: 14px; }
+}
+@media (max-height: 520px) {
+  #bike-now { top: calc(max(12px, env(safe-area-inset-top)) + 45px); }
+  #bike-line, #bike-line + div { display: inline; font-size: 0.9rem; }
+  #bike-speed { font-size: 1.4rem; margin-left: 5px; }
+  #bike-bar { margin-block: 4px; }
+  #bike-entry { position: fixed; right: var(--edge); top: 54px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -487,11 +567,31 @@ dialog a { color: #a8d5ff; }
   </div>
 </div>
 
-<div class="chrome now">
+<div class="chrome now" id="weather-now">
   <p class="temp" id="temp"></p>
   <p class="cond" id="cond"></p>
   <p class="detail" id="detail"></p>
   <p class="source" id="source" role="status"><i></i><span></span></p>
+</div>
+
+<div class="chrome now" id="bike-now">
+  <div class="glass" id="bike-finish" role="status" hidden>
+    <span id="finish-speed"></span>
+    <strong id="finish-time"></strong>
+    <p id="finish-stats"></p>
+  </div>
+  <p class="cond" id="bike-line"></p>
+  <div><span id="bike-speed">0</span> km/h</div>
+  <div id="bike-bar"><i id="bike-progress"></i><i id="bike-pin" hidden></i></div>
+  <p class="detail"><span id="run-time"></span><span id="bike-distance"></span></p>
+  <p id="bike-cue" role="status"></p>
+  <div class="glass" id="bike-entry" role="group" aria-label="Practice entry speed" hidden>
+    <span>Entry</span>
+    <button class="button round" id="entry-slower" aria-label="Reduce entry speed">−</button>
+    <button class="button" id="entry-speed"></button>
+    <button class="button round" id="entry-faster" aria-label="Increase entry speed">+</button>
+    <button class="button" id="new-run">New run</button>
+  </div>
 </div>
 
 <div class="chrome deck">
@@ -514,7 +614,18 @@ dialog a { color: #a8d5ff; }
       <button id="walk" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.200" r="1.700" fill="currentColor" stroke="none"/><path d="M12.500 8.500L11 14l3 3 1 4.500M11 14l-1.500 3.500L7 21M12.500 8.500L9 10l-1.500 3M12.500 8.500l2.500 3 3 .8"/></svg>Walk</button>
       <button id="fly" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8c4-3 7 0 9 4 2-4 5-7 9-4"/><path d="M9.500 17l2.500-5 2.500 5"/></svg>Fly</button>
       <button id="glide" aria-pressed="false" title="Glide from here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11C2 0 22 0 22 11Q12 4 2 11ZM3 11l7 5m11-5-7 5M9 17l3 1 3-1m-3 1v3l2 1"/><circle cx="12" cy="14.5" r="1" fill="currentColor"/></svg>Glide</button>
+      <button id="bike" aria-pressed="false" title="Ride from here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="16" r="4"/><circle cx="19" cy="16" r="4"/><path d="m5 16 4-7 3 7H5m7 0 4-8-7 1-1-3H6m13 10L15 4h3"/></svg>Bike</button>
     </div>
+    <button id="bike-games" class="button glass" aria-haspopup="dialog" aria-controls="trails">Game modes</button>
+  </div>
+  <div class="glass" id="bike-actions" role="group" aria-label="Bike controls">
+    <button class="button" id="bike-assist" title="Toggle automatic pedalling and braking">Pace on</button>
+    <button class="button" id="bike-hop" aria-keyshortcuts="Space" title="Hold then release to hop (Space)">Hop</button>
+    <button class="button" id="bike-dab" aria-keyshortcuts="Shift+W Shift+ArrowUp Shift+A Shift+D" title="Hold while pedalling straight to lift the front wheel or while steering to slide">Lift / slide</button>
+    <button class="button" id="bike-camera" aria-keyshortcuts="V" title="Change camera (V)">Rider</button>
+    <button class="button" id="bike-pause" aria-keyshortcuts="P" title="Pause or resume (P)">Pause</button>
+    <button class="button" id="bike-mark" aria-keyshortcuts="B" title="Drop a practice marker and stop timing (B)">Mark</button>
+    <button class="button" id="bike-retry" aria-keyshortcuts="R" title="Retry from marker or start gate (R)">Retry</button>
   </div>
   <div class="time glass" id="timeline">
     <div class="row">
@@ -551,6 +662,26 @@ dialog a { color: #a8d5ff; }
   </div>
   <div class="where glass"><svg class="dial" id="dial" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="rgb(255 255 255 / 0.1)"/><g><path d="M17 4.500l3.600 12.500h-7.200z" fill="#ff7a59"/><path d="M17 29.500l3.600-12.500h-7.200z" fill="rgb(255 255 255 / 0.75)"/></g></svg><div><span id="facing"></span><small id="height"></small></div></div>
 </div>
+
+<dialog id="trails" class="glass" aria-labelledby="trails-title">
+  <header><h2 id="trails-title">Game modes</h2><form method="dialog"><button class="button round" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form></header>
+  <div id="ride-choice" role="group" aria-label="Riding mode">
+    <button class="button" id="bike-free" aria-pressed="true">Free ride</button>
+    <button class="button" id="bike-follow" aria-pressed="false">Follow trail</button>
+    <button class="button" id="bike-timed" aria-pressed="false">Time trial</button>
+  </div>
+  <p id="bike-about"></p>
+  <label>Trail conditions
+    <select id="bike-weather">
+      <option value="valley">Valley weather</option>
+      <option value="sunny">Sunny · dry</option>
+      <option value="wet">After rain · wet</option>
+    </select>
+  </label>
+  <button class="button" id="bike-here">Free ride here</button>
+  <h3>Mystic Bike Park</h3>
+  <ul class="places" id="trail-list"></ul>
+</dialog>
 
 <dialog id="places" class="glass tabbed" aria-labelledby="places-title">
   <header><h2 id="places-title">Scenes</h2><form method="dialog"><button class="button round" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form></header>
@@ -622,11 +753,11 @@ dialog a { color: #a8d5ff; }
     <label>Creeks<input type="range" id="sound-water"><span aria-hidden="true"></span></label>
     <label>Wind &amp; rain<input type="range" id="sound-weather"><span aria-hidden="true"></span></label>
     <label>Wildlife<input type="range" id="sound-wildlife"><span aria-hidden="true"></span></label>
-    <label>Flight<input type="range" id="sound-flight"><span aria-hidden="true"></span></label>
+    <label>Bike &amp; flight<input type="range" id="sound-flight"><span aria-hidden="true"></span></label>
   </div>
   <details id="sound-credits">
     <summary>About the sounds</summary>
-    <p>The sounds are simulated. Water, weather, flight and night insects use generated audio. Wildlife calls come from Victorian field recordings shared under CC0 on iNaturalist.</p>
+    <p>The sounds are simulated. Water, weather, bikes, flight and night insects use generated audio. Wildlife calls come from Victorian field recordings shared under CC0 on iNaturalist.</p>
     <p>John Cull recorded the <a href="https://www.inaturalist.org/observations/108227927" target="_blank" rel="noreferrer">magpie</a>, <a href="https://www.inaturalist.org/observations/212455235" target="_blank" rel="noreferrer">currawong</a> and <a href="https://www.inaturalist.org/observations/306940218" target="_blank" rel="noreferrer">kookaburra</a>, Melissa Doherty the <a href="https://www.inaturalist.org/observations/406030123" target="_blank" rel="noreferrer">banjo frog</a> and Rosalie Lawrence the <a href="https://www.inaturalist.org/observations/332372688" target="_blank" rel="noreferrer">cicada</a>.</p>
   </details>
 </dialog>
@@ -636,6 +767,7 @@ dialog a { color: #a8d5ff; }
   <div role="tablist" aria-label="Valley guide">
     <button role="tab" id="explore-tab" aria-controls="explore-help" aria-selected="true">Walk &amp; Fly</button>
     <button role="tab" id="glide-tab" aria-controls="glide-help" aria-selected="false" tabindex="-1">Glide</button>
+    <button role="tab" id="bike-tab" aria-controls="bike-help" aria-selected="false" tabindex="-1">Bike</button>
     <button role="tab" id="about-tab" aria-controls="about-help" aria-selected="false" tabindex="-1">About</button>
   </div>
 
@@ -701,6 +833,46 @@ dialog a { color: #a8d5ff; }
       <p>Light braking<span data-mouse> (S)</span> slows your descent. Holding full brakes<span data-mouse> (Shift + S)</span> stalls the wing. Keep the flare brief.</p>
       <p>Choose <strong>Follow lift</strong> to watch a climb. Steer to take over. Choose Valley weather to return to the time strip.</p>
     </details>
+  </section>
+
+  <section role="tabpanel" id="bike-help" aria-labelledby="bike-tab" tabindex="0" hidden>
+    <dl class="keys" data-mouse>
+      <dt>Pedal or brake</dt><dd><kbd>W</kbd> or <kbd>S</kbd></dd>
+      <dt>Back up</dt><dd>Press <kbd>S</kbd> again at a stop in Free ride or Time trial</dd>
+      <dt>Wheelie</dt><dd>Hold <kbd>Shift</kbd><kbd>W</kbd> on a straight</dd>
+      <dt>Steer</dt><dd><kbd>A</kbd> or <kbd>D</kbd>, or <kbd>←</kbd> or <kbd>→</kbd></dd>
+      <dt>Foot out</dt><dd>Hold <kbd>Shift</kbd> while steering</dd>
+      <dt>Tuck</dt><dd>Hold <kbd>Shift</kbd> alone</dd>
+      <dt>Hop</dt><dd>Hold and release <kbd>Space</kbd></dd>
+      <dt>Mark or retry</dt><dd><kbd>B</kbd> or <kbd>R</kbd></dd>
+      <dt>View or pause</dt><dd><kbd>V</kbd> or <kbd>P</kbd></dd>
+      <dt>Return to Fly</dt><dd><kbd>Esc</kbd></dd>
+    </dl>
+    <dl class="keys" data-touch>
+      <dt>Pedal or brake</dt><dd>Drag up or down</dd>
+      <dt>Back up</dt><dd>Drag down again at a stop in Free ride or Time trial</dd>
+      <dt>Wheelie</dt><dd>Hold Lift / slide and drag straight up</dd>
+      <dt>Steer</dt><dd>Drag left or right</dd>
+      <dt>Foot out</dt><dd>Hold Lift / slide while steering</dd>
+      <dt>Hop</dt><dd>Hold and release Hop</dd>
+    </dl>
+    <h3>Free ride</h3>
+    <p>Choose Bike in Fly or Glide to drop in on your bike. Aim along a downslope and switch close to the ground. A hard landing can throw you. To start on the ground, switch from Walk or choose a Mystic trailhead in Game modes.</p>
+    <p>If you run wide, use Rejoin<span data-mouse> (R)</span> to try the corner again.</p>
+    <h3>Climbs and descents</h3>
+    <p>Pedal to sprint, then coast to recover. The rider stands up under load and shifts back on steep descents. If you run out of momentum on a climb, keep pedalling to push. Turn across the slope to get back on.</p>
+    <h3>Wheelies</h3>
+    <p>Start on a straight at jogging pace. Keep pedalling to hold the front up and steer gently to adjust your line. Release to set it down, or tap the brake to bring it down sooner. At high speed the pedals lose leverage.</p>
+    <h3>Logs and rocks</h3>
+    <p>Look for a gap or roll over the low side. Lifting the front leaves the rear tyre to take the hit. Hold <span data-mouse>Space</span><span data-touch>Hop</span> and release just before the obstacle to clear both wheels. Brake on the dirt before wet timber.</p>
+    <h3>Cornering</h3>
+    <p>Tap to adjust your line. Hold to lean into a carve. Brake before a tight bend, then release to give the tyres more grip. The bank supports a faster turn. Foot out swings the rear wheel wide and costs speed. Let go to straighten up and pedal away.</p>
+    <p>If the front tyre starts slipping, ease off the turn or put a foot out. After a fall the rider gets back on automatically.</p>
+    <h3>Game modes</h3>
+    <p>Follow trail steers for you while you pick a line. Pace pedals and brakes automatically. Switch it off to control your speed.</p>
+    <p>In Time trial you steer, pedal and brake. The clock starts when you pedal. Stay on course and ride between the finish posts. If you miss a turn, Rejoin<span data-mouse> (R)</span> puts you back before it. The clock keeps running.</p>
+    <h3>Practise a feature</h3>
+    <p>Mark a spot while riding to save your line, speed and weather. Retry always returns to your marker. Adjust Entry with − and + or tap the speed to restore it. Marking ends a time trial. Choose End practice to keep riding freely or New run to return to the gate.</p>
   </section>
 
   <section role="tabpanel" id="about-help" aria-labelledby="about-tab" tabindex="0" hidden>

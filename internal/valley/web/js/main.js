@@ -15,6 +15,7 @@ import { LOW_START, sceneMenu, SEASONS, START, SUMMITS, TOUR, view } from './pla
 import { address, cameraPlace, parseAddress, placeActions, sceneURL } from './saved-place.js';
 import { ValleySound } from './sound.js';
 import { soundPanel } from './sound-panel.js';
+import { bikePanel } from './bike-panel.js';
 
 const MINUTE = 60e3;
 const REFRESH = 5 * MINUTE; // the station reports every five minutes
@@ -78,7 +79,7 @@ function setupHelp(explorer, touch) {
   opens($('open-help'), help);
   $('open-help').addEventListener('click', () => {
     for (const answer of answers) answer.open = false;
-    select(explorer.pilot ? $('glide-tab') : $('explore-tab'));
+    select(explorer.rider ? $('bike-tab') : explorer.pilot ? $('glide-tab') : $('explore-tab'));
   });
 }
 
@@ -309,15 +310,17 @@ async function boot() {
   };
 
   // The scene at a moment, and the words for it.
+  const fixedWeather = () => explorer.rider?.practice?.weather ?? explorer.rider?.sky ?? practice;
   const show = () => {
     if (preview.scene) return preview.state;
     const ms = timeline.time;
     const date = timeline.date(ms);
-    const state = practice ?? weather.at(ms, viewer.sky.ephemeris.sun(date).altitude);
+    const fixed = fixedWeather();
+    const state = fixed ?? weather.at(ms, viewer.sky.ephemeris.sun(date).altitude);
     // The hourly forecast supplies rain but doesn't report thunder.
-    state.storm = !practice && timeline.at == null && ms - weather.last < STALE && data?.condition?.base === 'storm';
-    viewer.time = practice?.time ?? date;
-    viewer.pace = !practice && timeline.playing ? 40 : 1;
+    if (!fixed) state.storm = timeline.at == null && ms - weather.last < STALE && data?.condition?.base === 'storm';
+    viewer.time = fixed?.time ?? date;
+    viewer.pace = !fixed && timeline.playing ? 40 : 1;
     viewer.setWeather(state);
     return state;
   };
@@ -355,6 +358,7 @@ async function boot() {
     arrow.style.transform = error == null ? '' : 'rotate(' + error + 'rad)';
   };
   const tell = (state) => {
+    if (explorer.rider) return;
     if (!preview.scene) report(state);
     labels.keepOff = panels.map((panel) => panel.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]);
     const wing = explorer.glideView?.labelBox();
@@ -388,11 +392,15 @@ async function boot() {
     const gliding = explorer.mode === 'glide';
     if (!landing?.keepsWeather(previousMode)) setPractice(null);
     previousMode = explorer.mode;
-    for (const m of ['walk', 'fly', 'glide']) press($(m), explorer.mode === m);
+    const riding = explorer.mode === 'bike';
+    for (const m of ['walk', 'fly', 'glide', 'bike']) press($(m), explorer.mode === m);
+    if (document.body.classList.contains('riding') && !riding) viewer.setSeason(timeline.date(timeline.time));
+    document.body.classList.toggle('riding', riding);
     $('instruments').hidden = !gliding;
     practiceControls();
     canvas.setAttribute('aria-label', gliding ? 'Gliding. Drag or use A and D to turn gently, W for half speed bar and S for light braking. Hold Shift for hard turns, full speed bar or full brakes. Use Shift and S to flare on landing. V switches views. M toggles valley sounds. Esc returns to Fly.' : controls);
     if (!gliding) vario.silence();
+    if (riding) canvas.setAttribute('aria-label', 'Bike. Drag or use W to pedal, S to brake. In Free ride or Time trial, press S again at a stop to back up. Hold Shift and W on a straight to wheelie. Tap A and D to adjust your line or hold to carve. Hold Shift while steering for a foot-out turn, or Shift alone to tuck. Hold and release Space to hop. B marks a practice start, R retries or rejoins the trail, V switches views. Esc returns to Fly.');
   };
   modes();
   explorer.addEventListener('mode', modes);
@@ -447,7 +455,7 @@ async function boot() {
   // Saved camera, seasons, names, help and detail.
   let arrival = linked;
   // Reopen a saved airborne view hovering, with no controls held.
-  const current = () => cameraPlace(viewer, explorer.pilot ? 'fly' : explorer.mode, arrival);
+  const current = () => cameraPlace(viewer, explorer.pilot || explorer.rider ? 'fly' : explorer.mode, arrival);
   const remember = (place) => {
     if (preview.scene) return;
     const hash = address(place);
@@ -501,7 +509,7 @@ async function boot() {
   };
   const startPreview = (scene) => {
     setPractice(null);
-    if (explorer.pilot) explorer.takeOff();
+    if (explorer.pilot || explorer.rider) explorer.takeOff();
     preview.start(scene, arrival);
     testing(true);
     effect();
@@ -526,7 +534,7 @@ async function boot() {
   tour.addEventListener('click', () => {
     if (explorer.stops) return explorer.leave();
     resumeTimeline({ keepPosition: true });
-    if (explorer.pilot) explorer.takeOff();
+    if (explorer.pilot || explorer.rider) explorer.takeOff();
     const state = show();
     explorer.tour(TOUR.filter((p) => !clouded(p, state)).map(view));
     press(tour, true);
@@ -544,10 +552,12 @@ async function boot() {
   opens($('open-places'), scenes);
   const today = $('season-today');
   $('open-places').addEventListener('click', () => {
-    // A preview or practice flight supplies its own date until it ends.
-    $('season-options').disabled = Boolean(preview.scene || practice);
+    // Keep foliage and light on the same date while a scene or practice fixes the weather.
+    $('season-options').disabled = Boolean(preview.scene || fixedWeather());
     say($('season-hint'), preview.scene ? 'Exit the preview to change seasons.'
       : landing ? 'Leave landing practice to change seasons.'
+      : explorer.rider?.practice ? 'End bike practice to change seasons.'
+      : explorer.rider?.sky ? 'Choose Valley weather in Game modes to change seasons.'
       : practice ? 'Choose Valley weather to change seasons.'
       : 'Change the foliage and sunlight while keeping your view and weather.');
     press(today, !season);
@@ -595,12 +605,29 @@ async function boot() {
 
   $('weather-effect').addEventListener('click', () => { preview.toggle(); effect(); });
   $('weather-reset').addEventListener('click', () => preview.resetView());
+  const bike = bikePanel(explorer, conditions => {
+    const p = explorer.rider;
+    if (conditions !== 'valley') {
+      p.sky = practiceWeather(viewer.sky.ephemeris, false, season?.day);
+      if (conditions === 'wet') p.sky.wet = 0.95;
+    }
+    viewer.setSeason(p.sky?.time ?? timeline.date(timeline.time));
+    bike.update(show());
+  });
+  $('bike').addEventListener('click', () => {
+    if (preview.scene) resumeTimeline({ keepPosition: true });
+  }, { capture: true });
   $('weather-exit').addEventListener('click', () => resumeTimeline());
   const draw = debugPanel(viewer, debug);
   const requested = requestedScene(params);
   if (requested) {
     select($(requested.animal ? 'animals-tab' : 'weather-tab'));
     startPreview(requested);
+  } else if (params.has('bike')) {
+    const url = new URL(location.href);
+    url.searchParams.delete('bike');
+    history.replaceState(null, '', url);
+    bike.open(params.get('bike'));
   } else if (params.has('paraglide')) {
     // One-shot compatibility with links to the original simulator.
     const url = new URL(location.href);
@@ -614,34 +641,54 @@ async function boot() {
     }
   }
   let last = performance.now();
+  const suspended = () => document.hidden || Boolean(document.querySelector('dialog[open]'));
+  const syncRide = now => {
+    if (!explorer.rider) return;
+    explorer.rider.suspended = suspended();
+    explorer.syncTrial(now);
+  };
+  // Dialogs can open and close entirely between two slow frames. Observe
+  // the native open attribute so Escape and backdrop clicks count too.
+  const dialogs = new MutationObserver(() => syncRide(performance.now()));
+  for (const dialog of document.querySelectorAll('dialog')) dialogs.observe(dialog, { attributeFilter: ['open'] });
+  // Browsers may skip every animation frame between hiding and returning.
+  document.addEventListener('visibilitychange', e => {
+    if (explorer.rider) last = e.timeStamp;
+    syncRide(e.timeStamp);
+  });
   let told = 0;
   const loop = (now) => {
     requestAnimationFrame(loop);
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const elapsed = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, elapsed);
     last = now;
-    if (!preview.scene && !practice) {
+    if (!preview.scene && !fixedWeather()) {
       // Check for a scrub before playback advances the clock. At 15 FPS
       // a single ordinary frame plays through 96 seconds of weather.
       if (Math.abs(timeline.date(timeline.time) - viewer.time) > MINUTE) soaring.resetAir();
       timeline.tick(dt);
     }
     const state = show();
-    const paused = explorer.pilot && (document.hidden || document.querySelector('dialog[open]'));
-    if (paused && !landing) explorer.pilot.resetAir();
+    const paused = (explorer.pilot || explorer.rider) && suspended();
+    if (paused && !landing) explorer.pilot?.resetAir();
     const sun = viewer.sky.ephemeris.sun(viewer.time);
     viewer.thermals.update(dt, state, sun.dir, viewer.air, viewer.time);
     const drill = landing && explorer.pilot;
     const air = { ...state, thermals: viewer.thermals, gusts: drill ? landing.gusts : viewer.blow(dt) };
     if (!paused) {
       if (drill) landing.advance(dt);
-      else explorer.update(dt, air);
+      else {
+        const p = explorer.rider;
+        explorer.update(dt, air, p?.timed ? p.race.interval(now) : elapsed);
+      }
     }
+    if (explorer.rider) bike.update(state, now - told >= 100);
     if (varioEnabled && explorer.pilot && !paused && document.hasFocus()) vario.update(explorer.pilot.climb);
     soaring.update(dt, air, viewer.time);
     viewer.wildlife.update(dt, sun, state, explorer.calm.matches);
     draw(now, dt);
     sound.update(now, state, explorer, soaring.pilots);
-    labels.update(!preview.scene && !practice);
+    if (!explorer.rider) labels.update(!preview.scene && !practice);
     quality.watch(dt);
     // A flare lasts only a fraction of a second. Show the cue on that frame.
     if (landing && (now - told >= 100 || explorer.pilot?.height < 5)) guideLanding();
