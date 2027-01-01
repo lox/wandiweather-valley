@@ -57,7 +57,8 @@ test('the gravel road at -417,4181 stays under both axles between asynchronous t
   // Fill the same half-float height and weight channels as the road shader. The
   // previous patch must carry the bike while a new read is in flight.
   let complete;
-  paint.renderer.readRenderTargetPixelsAsync = async (rt, x, z, width, height, values) => {
+  paint.renderer.readRenderTargetPixelsAsync = async (rt, x, z, width, height, values, face, attachment) => {
+    if (attachment === 0) return;
     const cell = tile.extent / (paint.size / 2);
     for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
       const a = tile.x - tile.extent / 2 + (x + i + 0.5) * cell;

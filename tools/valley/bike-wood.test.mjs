@@ -9,7 +9,7 @@ function hill(kind = 7) {
   for (let i = 0; i < pixels.length; i += 4) pixels.set([kind, 8, 170, 0], i);
   const habitat = bankHabitat({ at: () => assert.fail('wood placement needs only the cover class') }, grid, pixels);
   pixels.fill(0); // The GPU upload releases this buffer.
-  const paint = { patch: {}, shape: () => 0 };
+  const paint = { patch: {}, shape: () => 0, coverage: () => 0, waterDepth: () => 0 };
   return { meadow: { habitat }, ground: { paint } };
 }
 
@@ -57,6 +57,36 @@ test('a branch follows the twig grid and the randomised class lookup at a forest
   assert.equal(sections(forestWood(viewer), branch, -834, -3549).length, 0);
 });
 
+test('logs and sticks on a cut shoulder follow visible paint, independently of the terrain weight', () => {
+  const viewer = hill(), { paint } = viewer.ground;
+  const wood = forestWood(viewer);
+  const hasLog = () => sections(wood, log, -841.672, -3553.123).length > 0;
+  const hasStick = () => sections(wood, branch, -834, -3549).length > 0;
+  paint.shape = (x, z, channel) => Number(channel === 3);
+  paint.coverage = () => 0.05;
+  assert.ok(hasLog() && hasStick(), 'bare shoulder with full cut weight still shows wood');
+  paint.shape = () => 0;
+  paint.coverage = () => 0.051;
+  paint.patch = {};
+  assert.ok(!hasLog() && !hasStick(), 'paint still clears wood without a cut');
+  paint.coverage = () => undefined;
+  paint.patch = null;
+  assert.ok(!hasLog() && !hasStick(), 'no guessed collisions while a new patch is in flight');
+});
+
+test('a stick uses the meadow centre clearance and only checks paint at its two ends', () => {
+  const viewer = hill(), { paint } = viewer.ground;
+  const wood = forestWood(viewer);
+  const visible = () => sections(wood, branch, -834, -3549).length > 0;
+  const centre = x => Math.abs(x + 834.00879) < 0.1;
+  paint.coverage = x => centre(x) ? 0.075 : 0;
+  paint.waterDepth = x => centre(x) ? 0.02 : 0.5;
+  assert.ok(visible());
+  paint.waterDepth = () => 0.021;
+  paint.patch = {};
+  assert.ok(!visible());
+});
+
 test('a single painted end, submerged ring or standing trunk removes the entire piece', () => {
   const viewer = hill(), { paint } = viewer.ground;
   const texture = { version: 0, image: { width: 64, height: 64, data: new Uint8Array(64 * 64 * 2) } };
@@ -64,12 +94,13 @@ test('a single painted end, submerged ring or standing trunk removes the entire 
   const wood = forestWood(viewer);
   const count = () => sections(wood, log, -841.672, -3553.123).length;
   assert.ok(count());
-  for (const channel of [2, 3]) {
-    paint.shape = (x, z, c) => Number(c === channel && z > -3551.4);
+  for (const sample of ['waterDepth', 'coverage']) {
+    paint[sample] = (x, z) => Number(z > -3551.4);
     paint.patch = {};
     assert.equal(count(), 0);
+    paint[sample] = () => 0;
   }
-  paint.shape = (x, z, c) => Number(c === 3 && x > -833);
+  paint.coverage = x => Number(x > -833);
   paint.patch = {};
   assert.equal(sections(wood, branch, -834, -3549).length, 0);
   assert.ok(count());
@@ -79,7 +110,7 @@ test('a single painted end, submerged ring or standing trunk removes the entire 
   // Roots.select disables its grid without uploading a new texture.
   viewer.roots.shared.uRootGrid.value.z = 0;
   assert.ok(count());
-  paint.shape = () => undefined; // Patch has not arrived at the new trailhead.
+  paint.waterDepth = () => undefined; // Patch has not arrived at the new trailhead.
   paint.patch = null;
   assert.equal(count(), 0);
 });

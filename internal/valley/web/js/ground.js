@@ -214,16 +214,25 @@ class GroundPaint {
     return this.shape(x, z, 2);
   }
 
-  // Match the linear filtering of uPaintShape on the finest level around
-  // the eye. Readback lags by a frame or two, so the patch spans several steps.
+  // The cut extends beyond the dirt. The meadow clears wood only where
+  // the visible paint in uPaintKind covers the ground.
+  coverage(x, z) {
+    return this.sample(x, z, this.patch?.kind, 3, byte => byte / 255);
+  }
+
   shape(x, z, channel) {
-    const { window: w, values, size = PATCH_SIZE } = this.patch || {};
-    if (!w) return;
+    return this.sample(x, z, this.patch?.values, channel, THREE.DataUtils.fromHalfFloat);
+  }
+
+  // Match linear filtering on the finest level for both paint attachments.
+  sample(x, z, values, channel, decode) {
+    if (!values) return;
+    const { window: w, size = PATCH_SIZE } = this.patch;
     const cell = 128 / (this.size / 2);
     const u = (x - w[0]) / cell - 0.5;
     const v = (z - w[1]) / cell - 0.5;
     if (Math.min(u, v) < 0 || Math.max(u, v) >= size - 1) return;
-    const at = (i, j) => THREE.DataUtils.fromHalfFloat(values[(j * size + i) * 4 + channel]);
+    const at = (i, j) => decode(values[(j * size + i) * 4 + channel]);
     const i = Math.floor(u);
     const j = Math.floor(v);
     return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j);
@@ -243,14 +252,22 @@ class GroundPaint {
     const top = cz - 64 + corner[1] * cell;
     const reuse = size * cell / (this.rider ? 8 : 4);
     if (this.patch?.size === size && Math.max(Math.abs(left - this.patch.window[0]), Math.abs(top - this.patch.window[1])) <= reuse) return;
-    // Keep sampling the last complete patch until the new one arrives.
-    // Reuse the two larger bike buffers for the duration of the ride.
-    const values = (this.rider && this.spare) || new Uint16Array(size * size * 4);
+    // Only free rides query the meadow's wood. Read the two attachments
+    // from the same draw and keep the previous patch until both arrive.
+    const spare = this.spare;
+    this.spare = null;
+    const values = spare?.values ?? new Uint16Array(size * size * 4);
     const patch = { window: [left, top], values, size };
     this.reading = patch;
-    this.renderer.readRenderTargetPixelsAsync(this.rt, corner[0], corner[1], size, size, values, undefined, 1).then(() => {
+    const read = (buffer, index) => this.renderer.readRenderTargetPixelsAsync(this.rt, corner[0], corner[1], size, size, buffer, undefined, index);
+    let ready = read(values, 1);
+    if (this.rider && !this.trail) {
+      patch.kind = spare?.kind ?? new Uint8Array(values.length);
+      ready = Promise.all([ready, read(patch.kind, 0)]);
+    }
+    ready.then(() => {
       if (this.reading !== patch) return;
-      this.spare = size === RIDE_PATCH_SIZE && this.patch?.size === size ? this.patch.values : null;
+      if (size === RIDE_PATCH_SIZE && this.patch?.size === size) this.spare = this.patch;
       this.patch = patch;
     }).finally(() => {
       if (this.reading === patch) this.reading = null;

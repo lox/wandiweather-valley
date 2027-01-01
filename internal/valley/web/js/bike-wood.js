@@ -31,11 +31,10 @@ function roots(shared, x, z) {
   return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j) / 255;
 }
 
-// Only the ground-shape attachment is cached on the CPU. Its weight
-// includes road shoulders, so err on the clear side at a painted edge.
-// Never put a log across a road while waiting for a fresh ground patch.
-function clear(paint, x, z) {
-  return paint.shape(x, z, 3) <= 0.05 && paint.shape(x, z, 2) <= 0;
+// The meadow checks every log ring but only the centre of a stick for
+// water. A missing patch must never put unseen wood across a road.
+function clear(paint, x, z, cover = 0.05, depth = 0) {
+  return paint.coverage(x, z) <= cover && paint.waterDepth(x, z) <= depth;
 }
 
 function piece(viewer, i, j, log, cx, cz, out) {
@@ -67,7 +66,8 @@ function piece(viewer, i, j, log, cx, cz, out) {
     if (!thick) return;
   } else {
     const u = dx * (span + 0.3), v = dz * (span + 0.3);
-    if (!clear(paint, x, z) || !clear(paint, x - u, z - v) || !clear(paint, x + u, z + v)) return;
+    if (!clear(paint, x, z, 0.08 + 0.35 * sample * sample, 0.02)) return;
+    if (!(paint.coverage(x - u, z - v) <= 0.05 && paint.coverage(x + u, z + v) <= 0.05)) return;
   }
 
   const kind = log ? 'log' : 'stick', id = kind + ':' + i + ',' + j;
@@ -96,7 +96,7 @@ function piece(viewer, i, j, log, cx, cz, out) {
 export function forestWood(viewer) {
   const { meadow, ground, roots } = viewer;
   const tiles = [];
-  if (!meadow?.habitat?.kind || !ground?.paint?.shape) return () => tiles;
+  if (!meadow?.habitat?.kind || !ground?.paint?.coverage) return () => tiles;
   // Cache adjacent two-metre tiles for both wheels, including when
   // straddling a corner. Paint and root patches arrive independently.
   return (x, z) => {

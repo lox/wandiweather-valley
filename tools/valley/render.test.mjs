@@ -444,10 +444,56 @@ test('a free ride samples the surface under the wheels until the rider dismounts
   await frame();
   assert.equal(paint.waterDepth(0, -5.63), 0);
   await frame();
-  assert.equal(gpu.reads, 1);
+  assert.equal(gpu.reads, 2, 'one height and one paint read across both frames');
   paint.selectTrail(null);
   await frame();
+  assert.equal(gpu.reads, 3, 'walking only needs the height attachment');
   assert.equal(paint.waterDepth(0, 0), 0);
+});
+
+test('free ride publishes paint and shape together and ignores late wood samples from a retired patch', async () => {
+  const gpu = renderer(), { paint } = ground(gpu);
+  const bike = { x: 0, z: 0 };
+  const frame = () => {
+    const reads = [];
+    gpu.readRenderTargetPixelsAsync = (rt, x, z, w, h, values, face, attachment) => new Promise(resolve => {
+      reads[attachment] = { values, w, h, resolve };
+    });
+    paint.update(bike);
+    paint.readLift(0, 0);
+    return reads;
+  };
+  paint.selectTrail(null, bike);
+  const [stale, firstHeight] = frame();
+  firstHeight.resolve();
+  await new Promise(setImmediate);
+  assert.equal(paint.waterDepth(0, 0), undefined, 'no mixed patch');
+  paint.invalidate();
+  const [{ values, w, h, resolve }, heights] = frame();
+  assert.ok(values instanceof Uint8Array && heights.values instanceof Uint16Array);
+  assert.notEqual(values, stale.values);
+  const centre = (w * (h / 2) + w / 2) * 4;
+  values[centre + 3] = 64;
+  heights.values.fill(THREE.DataUtils.toHalfFloat(1));
+  resolve();
+  await new Promise(setImmediate);
+  assert.equal(paint.coverage(0, 0), undefined);
+  heights.resolve();
+  await new Promise(setImmediate);
+  assert.equal(paint.shape(0, 0, 3), 1);
+  assert.equal(paint.coverage(0, 0), 16 / 255, 'bilinear coverage between four texels');
+  assert.equal(paint.coverage(0.0625, 0.0625), 64 / 255);
+  assert.equal(paint.coverage(1000, 0), undefined);
+  stale.values.fill(255);
+  stale.resolve();
+  await new Promise(setImmediate);
+  assert.equal(paint.coverage(0, 0), 16 / 255);
+  paint.selectTrail({}, bike);
+  const [trialCover, trialHeight] = frame();
+  assert.equal(trialCover, undefined, 'a selected course only reads height');
+  trialHeight.resolve();
+  await new Promise(setImmediate);
+  assert.equal(paint.coverage(0, 0), undefined);
 });
 
 test('switching from Time trial to Free ride here refreshes the height at a junction without moving', async () => {
@@ -470,7 +516,7 @@ test('switching from Time trial to Free ride here refreshes the height at a junc
   await frame();
   assert.equal(paint.lift(0, 0), 2);
   await frame();
-  assert.equal(gpu.reads, 2, 'reuse resumes on the new surface');
+  assert.equal(gpu.reads, 3, 'one shape for the trial, then shape and paint once for free ride');
 });
 
 test('a delayed height read from another trail cannot overwrite the current junction', async () => {
@@ -501,7 +547,8 @@ test('a fast free ride keeps the chase eye, tyres and forward sightline on the r
   const bike = { x: 0, z: 0 };
   let complete;
   const sizes = [];
-  gpu.readRenderTargetPixelsAsync = async (rt, x, z, w, h, values) => {
+  gpu.readRenderTargetPixelsAsync = async (rt, x, z, w, h, values, face, attachment) => {
+    if (attachment === 0) return;
     sizes.push(w);
     values.fill(0x3c00);
     await new Promise(resolve => { complete = resolve; });
