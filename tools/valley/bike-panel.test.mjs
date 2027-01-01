@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bikePanel } from '../../internal/valley/web/js/bike-panel.js';
 import { Rider } from '../../internal/valley/web/js/downhill.js';
+import { Explorer } from '../../internal/valley/web/js/explore.js';
 import { LOW_START, START } from '../../internal/valley/web/js/places.js';
 import { Trail } from '../../internal/valley/web/js/singletrack.js';
 
@@ -26,6 +27,7 @@ function ride(mode = 'timed', onStart = () => {}) {
       this.rider = new Rider(t, assist, { x: 6, z: 3, heading: 1, ...origin, ground });
     },
     release() { this.held.clear(); },
+    syncTrial: Explorer.prototype.syncTrial,
     takeOff() { this.rider = null; },
   };
   const weather = { wind: [1, 2], wet: 0.82 };
@@ -411,6 +413,21 @@ test('a time trial has no Pace control, automatic inputs or steering towards the
   get('bike-follow').click();
   get('trail-list').children[0].children[0].click();
   assert.ok(explorer.rider.trail && explorer.rider.assist, 'Pace stays on for Follow trail');
+});
+
+test('Pause and the P shortcut stop the clock at input time even when the event is handled later', () => {
+  const { p, key, get, explorer } = ride();
+  const start = p.time;
+  explorer.syncTrial(1000);
+  key('KeyP', { timeStamp: 1010 });
+  assert.ok(p.paused);
+  assert.equal(p.time, start + 0.01);
+  get('bike-pause').click({ timeStamp: 4990 });
+  assert.ok(!p.paused);
+  assert.equal(p.race.interval(5000), 0.01);
+  p.finished = true;
+  key('KeyP', { timeStamp: 5100 });
+  assert.ok(!p.paused, 'the shortcut respects the finish');
 });
 
 test('leaving the race line costs time, rejoining cannot jump ahead and missing the course cannot score', () => {

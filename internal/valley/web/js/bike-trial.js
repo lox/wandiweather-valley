@@ -27,7 +27,25 @@ export class TimeTrial {
   constructor(trail) {
     this.trail = trail;
     this.elapsed = 0;
+    this.since = null;
     this.reset(trail.start);
+  }
+
+  // Inputs, dialogs and animation frames share the page's monotonic clock.
+  // Bank the active part of a frame even if no frame runs while paused.
+  setRunning(running, now) {
+    if (running) this.since ??= now;
+    else if (this.since != null) {
+      this.elapsed += this.interval(now);
+      this.since = null;
+    }
+  }
+
+  interval(now) {
+    if (this.since == null) return 0;
+    const from = this.since;
+    this.since = Math.max(from, now);
+    return (this.since - from) / 1000;
   }
 
   reset(distance, point = this.trail.at(distance)) {

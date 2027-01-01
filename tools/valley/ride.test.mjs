@@ -91,6 +91,68 @@ test('a five FPS time trial counts active seconds while physics is capped at 100
   assert.equal(p.time, 1.75, 'stall after rejoining still counts');
 });
 
+function raceAtGate() {
+  const e = visitor();
+  const race = new TimeTrial(trail);
+  e.startRide(null, false, { ...trail.at(trail.start), race });
+  const key = (code, down, timeStamp) => e.key({ code, timeStamp, target: {}, preventDefault() {} }, down);
+  const frame = now => e.update(0.1, weather, race.interval(now));
+  return { e, p: e.rider, key, frame };
+}
+
+test('a late pedal press at five FPS counts only the active part of the first frame', () => {
+  const { p, key, frame } = raceAtGate();
+  key('KeyW', true, 190);
+  frame(200);
+  assert.equal(p.time, 0.01);
+  assert.equal(p.ticks, 1, 'no propulsion before pressing W');
+  key('KeyW', false, 250);
+  frame(400);
+  assert.ok(Math.abs(p.time - 0.21) < 1e-9, 'the timer keeps running while coasting');
+  assert.equal(p.ticks, 13);
+});
+
+test('braking takes priority at the gate and dragging up starts the same clock as the keyboard', () => {
+  const { e, p, key, frame } = raceAtGate();
+  key('KeyS', true, 10);
+  key('ArrowUp', true, 20);
+  frame(200);
+  assert.ok(!p.started && !p.time);
+  key('KeyS', false, 390);
+  frame(400);
+  assert.equal(p.time, 0.01);
+  const drag = raceAtGate();
+  drag.e.pointers.set(1, { stick: true, x: 0, y: 0, x0: 0, y0: 0 });
+  drag.e.pointermove({ pointerId: 1, clientX: 8, clientY: 0, timeStamp: 60 });
+  drag.e.pointermove({ pointerId: 1, clientX: 8, clientY: -42, timeStamp: 180 });
+  drag.frame(200);
+  assert.equal(drag.p.time, 0.02);
+});
+
+test('pause, visibility and dialogs split a frame without charging hidden time or dropping active time', () => {
+  const { e, p, key, frame } = raceAtGate();
+  key('KeyW', true, 100);
+  frame(200);
+  p.suspended = true;
+  e.syncTrial(270);
+  p.suspended = false;
+  e.syncTrial(390);
+  frame(400);
+  assert.ok(Math.abs(p.time - 0.18) < 1e-9, 'a whole dialog between frames');
+  p.paused = true;
+  e.syncTrial(440);
+  p.suspended = true;
+  e.syncTrial(490);
+  p.paused = false;
+  e.syncTrial(700);
+  assert.ok(Math.abs(p.time - 0.22) < 1e-9, 'pause preserves the active fraction exactly once');
+  p.suspended = false;
+  e.syncTrial(5800);
+  frame(5798);
+  frame(5820);
+  assert.ok(Math.abs(p.time - 0.24) < 1e-9, 'an older animation timestamp cannot move the clock backwards');
+});
+
 test('mounting onto a different trail surface retires the previous read before the first tyre sample', () => {
   const e = visitor();
   e.viewer.camera.position.set(0, 421.7, 0);

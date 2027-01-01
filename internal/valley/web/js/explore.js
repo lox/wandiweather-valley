@@ -72,6 +72,16 @@ export class Explorer extends EventTarget {
     };
   }
 
+  // A pedal stroke can start and end between frames. Braking overrides
+  // the throttle, so releasing the brake can also start the race.
+  syncTrial(now) {
+    const p = this.rider;
+    if (!p?.timed || p.finished) return;
+    const active = !p.paused && !p.suspended;
+    if (active && !p.started && !this.held.has('back') && this.controls().ahead > 0) p.started = true;
+    p.race.setRunning(active && p.started, now);
+  }
+
   key(e, down) {
     const name = KEYS[e.code];
     if (!name || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -79,6 +89,7 @@ export class Explorer extends EventTarget {
     if (down && e.target.closest?.(e.code.startsWith('Arrow') ? 'dialog[open], input' : 'dialog[open]')) return;
     if (!down) {
       this.held.delete(name);
+      if (name === 'back') this.syncTrial(e.timeStamp);
       return;
     }
     // Closing Help can leave focus on its button during the sprint.
@@ -96,6 +107,7 @@ export class Explorer extends EventTarget {
       return;
     }
     this.held.add(name);
+    if (name === 'ahead') this.syncTrial(e.timeStamp);
     if (name !== 'fast') this.leave();
     if (name === 'up' && this.mode === 'walk') this.setMode('fly');
   }
@@ -130,6 +142,7 @@ export class Explorer extends EventTarget {
       const y = (p.y - p.y0) / 56;
       const k = 1 / Math.max(1, Math.hypot(x, y));
       this.stick = { x: x * k, y: y * k };
+      this.syncTrial(e.timeStamp);
       this.dispatchEvent(new CustomEvent('stick', { detail: { ...p, dx: x * k, dy: y * k } }));
       return;
     }
@@ -154,6 +167,7 @@ export class Explorer extends EventTarget {
     this.spread = null;
     if (p?.stick) {
       this.stick = null;
+      this.syncTrial(e.timeStamp);
       this.dispatchEvent(new CustomEvent('stick', { detail: null }));
     }
     // Two quick taps in one spot. iOS sends no dblclick for touch.
@@ -560,7 +574,7 @@ export class Explorer extends EventTarget {
       const ahead = held.has('back') ? -1 : pedal;
       const tuck = held.has('fast') && !ahead && !aside;
       const shift = held.has('fast') || held.has('dab');
-      rider.update(dt, { ahead, aside, preload: held.has('up'), tuck, dab: shift && aside !== 0, lift: shift }, air, elapsed);
+      rider.update(Math.min(dt, elapsed), { ahead, aside, preload: held.has('up'), tuck, dab: shift && aside !== 0, lift: shift }, air, elapsed);
       this.rideView.follow(rider, rider.paused || rider.finished ? 0 : dt, this.calm.matches, air.wet);
       return;
     }

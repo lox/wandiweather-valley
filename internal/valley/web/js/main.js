@@ -641,9 +641,20 @@ async function boot() {
     }
   }
   let last = performance.now();
+  const suspended = () => document.hidden || Boolean(document.querySelector('dialog[open]'));
+  const syncRide = now => {
+    if (!explorer.rider) return;
+    explorer.rider.suspended = suspended();
+    explorer.syncTrial(now);
+  };
+  // Dialogs can open and close entirely between two slow frames. Observe
+  // the native open attribute so Escape and backdrop clicks count too.
+  const dialogs = new MutationObserver(() => syncRide(performance.now()));
+  for (const dialog of document.querySelectorAll('dialog')) dialogs.observe(dialog, { attributeFilter: ['open'] });
   // Browsers may skip every animation frame between hiding and returning.
-  document.addEventListener('visibilitychange', () => {
-    if (explorer.rider) last = performance.now();
+  document.addEventListener('visibilitychange', e => {
+    if (explorer.rider) last = e.timeStamp;
+    syncRide(e.timeStamp);
   });
   let told = 0;
   const loop = (now) => {
@@ -658,7 +669,7 @@ async function boot() {
       timeline.tick(dt);
     }
     const state = show();
-    const paused = (explorer.pilot || explorer.rider) && (document.hidden || document.querySelector('dialog[open]'));
+    const paused = (explorer.pilot || explorer.rider) && suspended();
     if (paused && !landing) explorer.pilot?.resetAir();
     const sun = viewer.sky.ephemeris.sun(viewer.time);
     viewer.thermals.update(dt, state, sun.dir, viewer.air, viewer.time);
@@ -666,12 +677,12 @@ async function boot() {
     const air = { ...state, thermals: viewer.thermals, gusts: drill ? landing.gusts : viewer.blow(dt) };
     if (!paused) {
       if (drill) landing.advance(dt);
-      else explorer.update(dt, air, elapsed);
+      else {
+        const p = explorer.rider;
+        explorer.update(dt, air, p?.timed ? p.race.interval(now) : elapsed);
+      }
     }
-    if (explorer.rider) {
-      explorer.rider.suspended = Boolean(paused);
-      bike.update(state, now - told >= 100);
-    }
+    if (explorer.rider) bike.update(state, now - told >= 100);
     if (varioEnabled && explorer.pilot && !paused && document.hasFocus()) vario.update(explorer.pilot.climb);
     soaring.update(dt, air, viewer.time);
     viewer.wildlife.update(dt, sun, state, explorer.calm.matches);

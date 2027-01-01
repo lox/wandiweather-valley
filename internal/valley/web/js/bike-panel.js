@@ -158,15 +158,25 @@ export function bikePanel(explorer, onStart, page = document) {
   page.addEventListener('close', e => {
     if (explorer.rider && e.target.tagName === 'DIALOG') $('view').focus();
   }, true);
-  const action = (id, fn) => $(id).addEventListener('click', () => {
-    fn(explorer.rider);
-    $('view').focus();
-  });
-  action('bike-camera', () => explorer.switchView());
+  // Shortcuts share the button handler so the original input timestamp
+  // survives even when a long frame delays event delivery.
+  const action = (id, fn) => {
+    const button = $(id);
+    const run = e => {
+      if (button.disabled) return;
+      fn(explorer.rider, e);
+      $('view').focus();
+    };
+    button.addEventListener('click', run);
+    return run;
+  };
+  const camera = action('bike-camera', () => explorer.switchView());
   action('bike-assist', p => { if (p.trail) assist = p.assist = !p.assist; });
-  action('bike-pause', p => {
+  const pause = action('bike-pause', (p, e) => {
+    if (p.finished) return;
     explorer.release();
     p.paused = !p.paused;
+    explorer.syncTrial(e.timeStamp);
   });
   const restart = p => start(p.course, p.race ? 'timed' : 'follow');
   const currentLine = p => p.ground.line?.(p.x, p.z, p.heading);
@@ -176,7 +186,7 @@ export function bikePanel(explorer, onStart, page = document) {
     p.practice = null;
     $('bike-entry').hidden = true;
   });
-  action('bike-retry', p => {
+  const retry = action('bike-retry', p => {
     if (!p.practice) {
       if (p.race?.offCourse) {
         explorer.release();
@@ -210,7 +220,7 @@ export function bikePanel(explorer, onStart, page = document) {
     $('entry-slower').disabled = entrySpeed === 0;
     $('entry-faster').disabled = entrySpeed === 80;
   };
-  action('bike-mark', p => {
+  const mark = action('bike-mark', p => {
     if (!Practice.canMark(p)) return;
     new Practice(p, weather, time);
     markerLine = lastLine;
@@ -251,11 +261,11 @@ export function bikePanel(explorer, onStart, page = document) {
       if (page.activeElement === button) $('view').focus();
     });
   }
-  const keys = { KeyV: 'bike-camera', KeyB: 'bike-mark', KeyR: 'bike-retry', KeyP: 'bike-pause' };
+  const keys = { KeyV: camera, KeyB: mark, KeyR: retry, KeyP: pause };
   page.addEventListener('keydown', e => {
     if (!explorer.rider || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog[open]')) return;
     if (e.code === 'Escape') explorer.takeOff();
-    if (keys[e.code]) $(keys[e.code]).click();
+    keys[e.code]?.(e);
   });
 
   function update(state, refresh = true) {
