@@ -286,6 +286,53 @@ test('Glide hands over the harness position, ground track and sink, independent 
   assert.ok(!p.airborne && !p.crashes && p.speed > 8);
 });
 
+test('Free ride here continues a low hop off a guided line at its actual heading and speed', () => {
+  const e = visitor();
+  e.viewer.trails = [trail];
+  e.startRide(trail, false);
+  e.held.add('ahead');
+  e.update(1, weather);
+  e.held.clear();
+  e.held.add('up');
+  e.held.add('right');
+  e.update(0.4, weather);
+  e.held.clear();
+  e.update(0.05, weather);
+  const jump = e.rider;
+  assert.ok(jump.airborne && jump.height < 0.25 && jump.heading > 0 && jump.vy > 0);
+  e.startRide();
+  const p = e.rider;
+  assert.ok(p.airborne && p.started && !p.dropping && !p.course && !p.assist);
+  for (const key of ['x', 'y', 'z', 'heading', 'speed', 'vy', 'pitch', 'airTime']) assert.equal(p[key], jump[key], key);
+  e.update(0.05, weather);
+  assert.ok(p.x > jump.x && p.y > jump.y && p.z < jump.z);
+  e.update(0.6, weather);
+  assert.ok(!p.airborne && p.bestAir > 0.4 && p.speed > 1);
+});
+
+test('Free ride here during a Fly drop preserves the fall and impact while a new gate resets it', () => {
+  const e = visitor();
+  e.viewer.camera.position.set(0, 461.7, 0);
+  e.velocity = [0, -6, -4];
+  e.startRide();
+  e.update(0.5, weather);
+  const drop = e.rider;
+  assert.ok(drop.airborne && drop.dropping && drop.vy < -10);
+  e.startRide();
+  const p = e.rider;
+  assert.ok(p.airborne && p.dropping);
+  for (const key of ['x', 'y', 'z', 'height', 'speed', 'vy', 'airTime']) assert.equal(p[key], drop[key], key);
+  e.update(2.2, weather);
+  assert.equal(p.fall?.kind, 'landing');
+  assert.ok(p.bestAir > 2);
+  e.takeOff();
+  e.viewer.camera.position.set(0, 461.7, 0);
+  e.startRide();
+  assert.ok(e.rider.dropping);
+  e.startRide(null, false, trail.at(trail.start));
+  assert.ok(!e.rider.airborne && !e.rider.started && !e.rider.speed);
+});
+
 test('a vertical drop keeps the bike in frame above the canopy and takes a real hit at the ground', () => {
   const e = visitor();
   e.viewer.camera.position.set(0, 541.7, 0);

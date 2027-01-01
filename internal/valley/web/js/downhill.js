@@ -157,16 +157,28 @@ export class Rider {
     this.support(this.contact());
   }
 
-  dropIn({ y, speed, vy }) {
-    // A low hover within a step of the tyres is a standing start.
-    if (y <= this.y + 0.25) return;
-    this.started = this.airborne = this.dropping = true;
-    this.height = y - (this.y - (this.tread?.lift ?? 0));
+  dropIn(entry) {
+    const { y, speed, vy, airborne } = entry;
+    // A low hover is a standing start. Even the last few centimetres
+    // of an existing jump still need to count towards the landing.
+    if (!airborne && y <= this.y + 0.25) return;
+    this.started = this.airborne = true;
+    this.height = Math.max(0, y - (this.y - (this.tread?.lift ?? 0)));
     this.y = y;
     this.speed = this.topSpeed = speed;
     this.vy = vy;
-    this.pitch = this.fork = this.shock = this.load = 0;
     this.tread = null;
+    if (airborne) {
+      // Free ride here keeps the flight, including any pending impact.
+      // On a guided line, heading already includes lateral motion.
+      for (const key of [
+        'dropping', 'airTime', 'pending', 'pendingHit', 'pitch', 'yawSlip', 'lean', 'tuck',
+        'wheel', 'rearWheel', 'crank', 'fork', 'forkRate', 'shock', 'shockRate', 'load',
+      ]) this[key] = entry[key];
+    } else {
+      this.dropping = true;
+      this.pitch = this.fork = this.shock = this.load = 0;
+    }
   }
 
   support(ground, tread = tyreContact(this, ground)) {

@@ -209,7 +209,8 @@ export class Explorer extends EventTarget {
   // Capture the flight before closing the wing or clearing Fly inputs.
   // Fly measures eye height. A pilot's position is already at the feet.
   rideEntry() {
-    const { pilot, viewer, velocity } = this;
+    const { pilot, rider, viewer, velocity } = this;
+    if (rider?.airborne) return rider;
     if (pilot) {
       if (pilot.running || pilot.result) return;
       const { x, y, z, heading, course, forwardSpeed, wind } = pilot;
